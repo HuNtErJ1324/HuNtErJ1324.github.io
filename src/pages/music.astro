@@ -5,6 +5,20 @@ import Base from '../layouts/Base.astro';
 // mix strings and { text, href } links.
 const performances = [
 	{
+		label: '2026 · kane hall',
+		title: 'Tchaikovsky: Symphony No. 4 in F minor',
+		blurb: 'I played violin at the 5th stand during this November 2026 Leonore Chamber Orchestra concert in Kane Hall.',
+		videoId: '7tvlGCONJuw',
+		alt: 'Leonore Chamber Orchestra Concert 2026 performance thumbnail'
+	},
+	{
+		label: '2026 · meany hall',
+		title: 'Respighi: Fountains of Rome',
+		blurb: 'I played violin at the 7th stand during this 2026 University of Washington Symphony Orchestra concert in Meany Hall.',
+		videoId: 'rLzITfxWPjE',
+		alt: 'UWSO Concert 2026 Fountains of Rome performance thumbnail'
+	},
+	{
 		label: '2025 · meany hall',
 		title: 'Ravel: Daphnis et Chloé, Suite No. 2',
 		blurb: 'I played in 5th chair of the first violins at this 2025 University of Washington Symphony Orchestra concert in Meany Hall. This is one of my favorite performances!',
@@ -79,8 +93,10 @@ const performances = [
 		<h1>Violin Performances</h1>
 		<p>
 			Here is a collection of performances I have participated in, including solos, duets, and works with the
-			University of Washington Symphony Orchestra, Inglemoor High School Chamber Orchestra, and the
-			Youth Symphony Orchestra in the Seattle Youth Symphony Orchestras.
+			<a href="https://music.washington.edu/ensembles/university-washington-symphony-orchestra" target="_blank" rel="noopener noreferrer">University of Washington Symphony Orchestra</a>,
+			<a href="https://www.leonorechamberorchestra.org/" target="_blank" rel="noopener noreferrer">Leonore Chamber Orchestra</a>,
+			Inglemoor High School Chamber Orchestra, and the Youth Symphony Orchestra in the
+			<a href="https://syso.org/" target="_blank" rel="noopener noreferrer">Seattle Youth Symphony Orchestras</a>.
 		</p>
 	</header>
 	{performances.map((p) => (
