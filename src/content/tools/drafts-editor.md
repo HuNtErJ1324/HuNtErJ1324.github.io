@@ -13,4 +13,3 @@ An Astro integration that adds an editor at `/edit/` to the dev server, so nothi
 - Saves as you type and syncs scroll both ways
 - Flags broken front matter and MDX errors inline
 - Vim keys and an insert menu for your own components
-- `npx -y github:HuNtErJ1324/astro-drafts-editor demo` starts a made-up blog with the editor open

@@ -13,4 +13,3 @@ It runs on my home server and puts everything due across Canvas, Gradescope and 
 - **Planner and tutor.** A prime-agent running Claude that reads each course's materials, plans my day, and tutors without doing graded work.
 - **Shared canvas.** An Excalidraw whiteboard: I work a problem with a stylus and the tutor marks it up with hints.
 - **Grades.** A running estimate from Gradescope and Canvas, weighted by each syllabus.
-- **One command.** `docker compose up` in a clone starts the dashboard, planner and tutor on made-up courses, which is what the screenshot shows.

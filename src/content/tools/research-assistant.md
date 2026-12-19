@@ -13,4 +13,3 @@ It keeps every paper I've saved, what I highlighted and wrote about each one, an
 - **Daily brief.** An agent running in a harness reads my interests, active projects and recent GitHub work, searches alphaXiv, and picks one paper to read closely plus a few quick reads, each with a reason.
 - **One library.** Two-way alphaXiv sync, Zotero, full texts split into pages, and search that matches meaning as well as keywords.
 - **For agents.** An MCP server lets coding agents search the library, read papers page by page and pull a project's BibTeX.
-- **One command.** `docker compose up` in a clone starts it on a sample library of real arXiv papers, which is what the screenshot shows.

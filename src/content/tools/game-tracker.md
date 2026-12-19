@@ -12,4 +12,3 @@ It runs on my gaming PC and home server: it finds installed games across Steam, 
 
 - **Coach.** A prime-agent with a long-term memory of me that queries the full match database.
 - **Improvement loop.** Habit stats and a Claude review of every death, with one or two focus habits tracked match by match.
-- **One command.** `uvx --from git+https://github.com/HuNtErJ1324/game-tracker gametracker` starts the server, tracker and coach on a Windows PC. Add `demo` to run it on made-up data on any computer, which is what the screenshot shows.
