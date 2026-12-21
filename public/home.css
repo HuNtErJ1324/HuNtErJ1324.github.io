@@ -2949,6 +2949,37 @@ pre code {
 	opacity: 0.6;
 }
 
+/* The reference corpora, each name and loss above what it is */
+.lb-ref-list {
+	margin: 0;
+	font-size: 0.88rem;
+}
+
+.lb-ref-list dt {
+	margin-top: 0.9em;
+	font-family: var(--font-display);
+	color: var(--text);
+}
+
+.lb-ref-list dt:first-child {
+	margin-top: 0;
+}
+
+.lb-ref-list dt span {
+	margin-left: 0.4em;
+	color: var(--subtle);
+	font-variant-numeric: tabular-nums;
+}
+
+.lb-ref-list dt.is-upper {
+	color: var(--foam);
+}
+
+.lb-ref-list dd {
+	margin: 0.2em 0 0;
+	color: var(--subtle);
+}
+
 .lb-noise {
 	fill: color-mix(in srgb, var(--chart-iris) 28%, transparent);
 }

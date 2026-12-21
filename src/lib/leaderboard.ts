@@ -204,6 +204,26 @@ export const SUBSETS: Record<string, string> = {
 	wikitext_103: 'WikiText-103'
 };
 
+// What each reference corpus is
+export const REFERENCES: Record<string, string> = {
+	dclm:
+		'One public web corpus used as is: the DataComp-LM baseline, Common Crawl pages kept by a quality classifier. ' +
+		'It is the plain baseline, a strong off-the-shelf corpus with no mixing.',
+	'pool-natural':
+		"Eight public sources chosen in advance without looking at Paloma: the seven in OLMo 2's pretraining mix " +
+		'(DCLM-baseline, StarCoder code, peS2o papers, arXiv, OpenWebMath, Algebraic Stack and Wikipedia) plus ' +
+		'FineWeb-Edu, each weighted by its size. That comes to 71% DCLM-baseline, 25% FineWeb-Edu and 4% the other six.',
+	'olmix-search':
+		'The same eight sources, reweighted by Olmix, a published data-mixing method. It trained 64 small proxy models ' +
+		"on different mixtures, fit how each Paloma subset's validation loss changes with the weights, and kept the mix " +
+		'with the lowest predicted mean, which moves weight to code, papers and Wikipedia. It saw only the validation ' +
+		"split, the same text the agents' probes score on.",
+	'paloma-matched':
+		'Built knowing what the test set is: each of the 12 Paloma subsets gets an equal share of tokens, taken from ' +
+		'the public source that subset was sampled from (C4, mC4, RefinedWeb, Wikipedia, peS2o, Dolma, RedPajama, and ' +
+		"CC-News for PTB). The agents aren't told the test set, so this shows how far knowing it gets you rather than competing."
+};
+
 export const STOPS: Record<string, string> = {
 	agent_completed: 'agent finished',
 	max_turns: 'turn budget used up',

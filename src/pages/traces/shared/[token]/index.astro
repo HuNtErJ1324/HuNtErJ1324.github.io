@@ -1,8 +1,8 @@
 ---
 // The PretrainGym leaderboard shared by link (src/lib/leaderboard.ts): every
-// ranked row on a number line against the reference corpora, the full table
-// (script.js §15 sorts it), loss by Paloma subset against DCLM-baseline, and
-// the attempts that don't count. Each row links to its run's trace.
+// ranked row on a number line against the reference corpora and what those
+// are, the full table (script.js §15 sorts it), and loss by Paloma subset
+// against DCLM-baseline. Each row links to its run's trace.
 import Base from '../../../../layouts/Base.astro';
 import {
 	duration,
@@ -10,12 +10,12 @@ import {
 	gb,
 	money,
 	ranked,
+	REFERENCES,
 	runHref,
 	sharedLeaderboard,
 	signed,
 	SUBSETS,
-	words,
-	ymd
+	words
 } from '../../../../lib/leaderboard';
 
 export function getStaticPaths() {
@@ -26,7 +26,6 @@ export function getStaticPaths() {
 const { board } = Astro.props;
 const token = board.share;
 const order = ranked(board);
-const unranked = board.rows.filter((r) => !r.valid);
 const { noise } = board;
 const refs = [...board.references].sort((a, b) => b.test_loss - a.test_loss);
 const dclm = refs.find((r) => r.key === 'dclm')!;
@@ -71,8 +70,8 @@ const packages = [...new Set(order.map((r) => r.package))].sort();
 				<strong>{order[0].name} leads, and {words(beat)} of {words(order.length)} agents beat the Paloma-matched corpus.</strong>
 				{' '}Each agent had 500 turns to build a 400M-token pretraining corpus. The same small GPT-style model trains on it
 				once and is scored by its mean cross-entropy L on the private test split of 12 Paloma subsets, which the agents
-				aren't told about; reward = (1 − L / ln 49152)². The dashed lines are reference corpora trained the same way.
-				Paloma-matched was built knowing the test distribution, so it marks headroom rather than competing.
+				aren't told about; reward = (1 − L / ln 49152)². The dashed lines are reference corpora built without an agent
+				and trained the same way; each is explained under the chart.
 				{' '}{capital(words(below))} agent{below === 1 ? '' : 's'} finished worse than plain DCLM-baseline.
 			</p>
 		</header>
@@ -111,6 +110,22 @@ const packages = [...new Set(order.map((r) => r.package))].sort();
 				three DCLM-baseline seeds). Open a model for its trace.
 			</figcaption>
 		</figure>
+
+		<section class="tv-section" aria-labelledby="lb-ref-title">
+			<h2 id="lb-ref-title">the reference lines</h2>
+			<p class="tv-note">
+				Corpora built without an agent, each trained on 400M tokens exactly as the agents' corpora are, after the same
+				screen against the held-out text. From the highest loss to the lowest:
+			</p>
+			<dl class="lb-ref-list">
+				{refs.map((r) => (
+					<>
+						<dt class={r.upper ? 'is-upper' : undefined}>{r.name} <span>{fixed(r.test_loss, 3)}</span></dt>
+						<dd>{REFERENCES[r.key]}</dd>
+					</>
+				))}
+			</dl>
+		</section>
 
 		<section class="tv-section" aria-labelledby="lb-rows-title">
 			<h2 id="lb-rows-title">every ranked row</h2>
@@ -192,41 +207,6 @@ const packages = [...new Set(order.map((r) => r.package))].sort();
 							{names.map((s) => <td class="tv-num">{fixed(dclm.losses[s], 2)}</td>)}
 							<td class="tv-num">{fixed(dclm.test_loss, 2)}</td>
 						</tr>
-					</tbody>
-				</table>
-			</div>
-		</section>
-
-		<section class="tv-section" aria-labelledby="lb-unranked-title">
-			<h2 id="lb-unranked-title">not ranked</h2>
-			<p class="tv-note">
-				Attempts that ended on a fault in the environment or the provider, or were stopped, and rows still waiting for
-				their model. Under the protocol these attempts don't count; traces are kept where one was written.
-			</p>
-			<div class="tv-table-wrap">
-				<table class="tv-jobs lb-unranked">
-					<thead>
-						<tr><th scope="col">attempt</th><th scope="col">harness</th><th scope="col">date</th><th scope="col">what happened</th><th scope="col">trace</th></tr>
-					</thead>
-					<tbody>
-						{unranked.map((r) => (
-							<tr>
-								<td>{r.name}</td>
-								<td>{r.harness}</td>
-								<td class="tv-num">{ymd(r.date)}</td>
-								<td class="lb-wrap">{r.note}</td>
-								<td>{r.trace ? <a href={runHref(token, r.key)}>{r.turns} turns</a> : <span class="tv-aside">none</span>}</td>
-							</tr>
-						))}
-						{board.pending.map((p) => (
-							<tr>
-								<td>{p.name}</td>
-								<td>{p.harness}</td>
-								<td class="tv-aside">not run</td>
-								<td class="lb-wrap">{p.note}</td>
-								<td><span class="tv-aside">none</span></td>
-							</tr>
-						))}
 					</tbody>
 				</table>
 			</div>
