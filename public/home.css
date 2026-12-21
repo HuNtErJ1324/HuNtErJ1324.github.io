@@ -2548,6 +2548,672 @@ pre code {
 }
 
 /* --------------------------------------------------------------------------
+   Shared leaderboard (src/pages/traces/shared/): the trace viewer's look,
+   plus a number line of scores, sortable tables, paged traces and the probe
+   charts. Positions come from SVG attributes, so the strict CSP holds.
+   -------------------------------------------------------------------------- */
+/* A lab's initial, ringed in its hue (where .tv-logo shows a logo) */
+.lb-mark {
+	display: grid;
+	flex-shrink: 0;
+	place-items: center;
+	width: 48px;
+	height: 48px;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--c) 22%, var(--bg-raised));
+	box-shadow: 0 0 0 2px var(--c);
+	font-family: var(--font-display);
+	font-size: 1.3rem;
+	color: var(--text);
+}
+
+.lb-note {
+	margin-top: 1em;
+}
+
+.lb-h-aside {
+	font-size: 0.85rem;
+	color: var(--subtle);
+}
+
+/* A list of links that opens in place: the run picker and the page list */
+.lb-picker {
+	position: relative;
+	font-family: var(--font-display);
+	font-size: 0.8rem;
+	letter-spacing: 0.03em;
+}
+
+.lb-picker summary {
+	cursor: pointer;
+	list-style: none;
+	color: var(--subtle);
+}
+
+.lb-picker summary::-webkit-details-marker {
+	display: none;
+}
+
+.lb-picker summary::after {
+	content: ' ▾';
+	color: var(--muted);
+}
+
+.lb-picker summary:hover,
+.lb-picker[open] summary {
+	color: var(--text);
+}
+
+.lb-picker ol {
+	position: absolute;
+	z-index: 6;
+	top: calc(100% + 0.4em);
+	left: 0;
+	min-width: 16em;
+	max-height: 60vh;
+	overflow-y: auto;
+	margin: 0;
+	padding: 0.35em 0;
+	list-style: none;
+	background: var(--bg-raised);
+	border: 1px solid var(--border-bright);
+	border-radius: 6px;
+}
+
+.lb-picker li {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.lb-picker li::before {
+	content: none;
+}
+
+.lb-picker a,
+.lb-picker a:visited {
+	display: block;
+	padding: 0.35em 0.9em;
+	color: var(--text);
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.lb-picker a:hover,
+.lb-picker a:focus-visible {
+	background: var(--bg-inset);
+	color: var(--rose);
+}
+
+.lb-picker a[aria-current='page'] {
+	color: var(--rose);
+}
+
+.lb-switch {
+	align-items: center;
+	gap: 0.5em 1.4em;
+}
+
+.lb-tabs {
+	display: flex;
+	gap: 1.6em;
+	margin-top: 1.4em;
+	border-bottom: 1px solid var(--border);
+	font-family: var(--font-display);
+	font-size: 0.9rem;
+	letter-spacing: 0.04em;
+}
+
+.lb-tabs a,
+.lb-tabs a:visited {
+	margin-bottom: -1px;
+	padding: 0.35em 0.1em;
+	border-bottom: 2px solid transparent;
+	color: var(--subtle);
+	text-decoration: none;
+}
+
+.lb-tabs a:hover,
+.lb-tabs a:focus-visible {
+	background: none;
+	color: var(--text);
+}
+
+.lb-tabs a[aria-current='page'] {
+	border-bottom-color: var(--rose);
+	color: var(--rose);
+}
+
+.lb .tv-head {
+	margin-bottom: 0.4em;
+	padding-bottom: 0;
+	border-bottom: 0;
+}
+
+.lb .tv-head:has(.tv-lede) {
+	padding-bottom: 1.2em;
+	border-bottom: 1px dashed var(--border-bright);
+}
+
+/* Trace pages */
+.lb-pager {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 1em;
+	margin: 0.6em 0;
+	font-family: var(--font-display);
+	font-size: 0.8rem;
+	letter-spacing: 0.03em;
+}
+
+.lb-pager > a,
+.lb-pager > a:visited {
+	padding: 0.4em 0.2em;
+	color: var(--iris);
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.lb-pager > span {
+	padding: 0.4em 0.2em;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+.lb-pager .lb-picker ol {
+	left: 50%;
+	transform: translateX(-50%);
+}
+
+.lb-pager-bottom .lb-picker ol {
+	top: auto;
+	bottom: calc(100% + 0.4em);
+}
+
+.lb-meta {
+	font-family: var(--font-display);
+	font-size: 0.72rem;
+	letter-spacing: 0.04em;
+	color: var(--muted);
+}
+
+.lb-meta .meta-sep {
+	margin: 0 0.4em;
+}
+
+.lb-msg summary,
+.lb-polls summary {
+	cursor: pointer;
+	list-style: none;
+	overflow: hidden;
+	font-family: var(--font-display);
+	font-size: 0.78rem;
+	letter-spacing: 0.04em;
+	color: var(--foam);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lb-msg summary::-webkit-details-marker,
+.lb-polls summary::-webkit-details-marker {
+	display: none;
+}
+
+.lb-msg summary::before,
+.lb-polls summary::before {
+	content: '[+] ';
+	color: var(--muted);
+}
+
+.lb-msg[open] summary::before,
+.lb-polls details[open] > summary::before {
+	content: '[-] ';
+}
+
+.lb-msg-first {
+	margin-left: 0.6em;
+	font-family: var(--font-body);
+	letter-spacing: 0;
+	color: var(--subtle);
+}
+
+.lb-msg pre {
+	max-height: 18em;
+	margin: 0.4em 0 0;
+	padding: 0.6em 0.8em;
+	border-left-color: var(--foam);
+	font-size: 0.78rem;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.lb-call-note {
+	color: var(--subtle);
+}
+
+.lb-cmd,
+.lb-edit pre {
+	max-height: 14em;
+	margin: 0.35em 0 0;
+	padding: 0.45em 0.7em;
+	font-size: 0.78rem;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.lb-del {
+	border-left-color: var(--love);
+}
+
+.lb-add {
+	border-left-color: var(--foam);
+}
+
+.lb-polls {
+	padding: 0.6em 0 0.6em 3.8em;
+	border-top: 1px solid var(--border);
+}
+
+.lb-polls summary {
+	color: var(--subtle);
+}
+
+.lb-polls-log {
+	margin: 0.4em 0 0 -3.8em;
+	padding: 0;
+	list-style: none;
+}
+
+.lb-polls-log > li {
+	margin: 0;
+	padding-left: 0;
+	border-left: 0;
+	scroll-margin-top: calc(var(--nav-h) + 3.5rem);
+}
+
+.lb-polls-log > li::before {
+	content: none;
+}
+
+.lb-block {
+	padding: 0.75em 0;
+	border-top: 1px solid var(--border);
+}
+
+.lb-block .tv-task {
+	margin: 0.6em 0 0;
+}
+
+.lb-kv {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 0.25em 1.2em;
+	margin: 0.4em 0 0;
+	font-size: 0.85rem;
+}
+
+.lb-kv dt {
+	font-family: var(--font-display);
+	font-size: 0.75rem;
+	letter-spacing: 0.06em;
+	color: var(--subtle);
+}
+
+.lb-kv dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.lb-fail .tv-env-label {
+	color: var(--love);
+}
+
+/* Leaderboard: rank and name, the score on a zoomed number line, the value */
+.lb-plot {
+	margin: 1.6em 0 0;
+}
+
+.lb-plot-grid {
+	display: grid;
+	grid-template-columns: minmax(9em, max-content) minmax(0, 1fr) max-content;
+	align-items: center;
+	column-gap: 1em;
+}
+
+.lb-plot-grid svg {
+	display: block;
+	width: 100%;
+	overflow: visible;
+}
+
+.lb-plot-name,
+.lb-plot-name:visited {
+	display: flex;
+	align-items: baseline;
+	gap: 0.6em;
+	padding: 0.2em 0;
+	color: var(--text);
+	text-decoration: none;
+}
+
+.lb-plot-name:hover,
+.lb-plot-name:focus-visible {
+	background: none;
+	color: var(--rose);
+}
+
+.lb-plot-name small,
+.lb-plot-val small {
+	display: block;
+	font-size: 0.72rem;
+	color: var(--subtle);
+}
+
+.lb-rank {
+	min-width: 1.2em;
+	font-family: var(--font-display);
+	font-size: 0.8rem;
+	color: var(--muted);
+	text-align: right;
+}
+
+.lb-plot-val {
+	font-family: var(--font-display);
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+	color: var(--gold);
+}
+
+.lb-refs text,
+.lb-axis text {
+	fill: var(--subtle);
+	font-size: 11px;
+}
+
+.lb-refs text.is-upper {
+	fill: var(--foam);
+}
+
+.lb-axis text.is-minor {
+	fill: var(--muted);
+}
+
+.lb-ref {
+	stroke: var(--border-bright);
+	stroke-dasharray: 3 3;
+}
+
+.lb-ref.is-upper {
+	stroke: var(--foam);
+	opacity: 0.6;
+}
+
+.lb-noise {
+	fill: color-mix(in srgb, var(--chart-iris) 28%, transparent);
+}
+
+.lb-dot {
+	fill: var(--chart-iris);
+	stroke: var(--bg);
+	stroke-width: 2;
+}
+
+.lb-plot figcaption,
+.lb-chart figcaption {
+	margin-top: 0.7em;
+	font-size: 0.8rem;
+	color: var(--subtle);
+}
+
+/* Tables: header buttons (script.js §15) sort the rows */
+.lb-table th button {
+	padding: 0;
+	background: none;
+	border: 0;
+	font: inherit;
+	letter-spacing: inherit;
+	text-transform: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+
+.lb-table th button:hover,
+.lb-table th button:focus-visible {
+	color: var(--rose);
+}
+
+.lb-table th[aria-sort='ascending'] button::after {
+	content: ' ↑';
+}
+
+.lb-table th[aria-sort='descending'] button::after {
+	content: ' ↓';
+}
+
+.lb-good {
+	color: var(--foam);
+}
+
+.lb-bad {
+	color: var(--love);
+}
+
+.lb-wrap {
+	min-width: 18em;
+	white-space: normal !important;
+}
+
+.lb-dim td {
+	color: var(--muted);
+}
+
+.lb-base td,
+.lb-base th {
+	color: var(--subtle);
+}
+
+.lb-heat th,
+.lb-heat td {
+	padding-inline: 0.45em;
+}
+
+.lb-heat thead th {
+	white-space: normal;
+	vertical-align: bottom;
+}
+
+.lb-heat tbody th {
+	font-family: var(--font-body);
+	font-size: inherit;
+	letter-spacing: 0;
+	text-transform: none;
+	color: var(--text);
+}
+
+.lb-heat-lo1 { background: color-mix(in srgb, var(--chart-blue) 12%, transparent); }
+.lb-heat-lo2 { background: color-mix(in srgb, var(--chart-blue) 24%, transparent); }
+.lb-heat-lo3 { background: color-mix(in srgb, var(--chart-blue) 38%, transparent); }
+.lb-heat-lo4 { background: color-mix(in srgb, var(--chart-blue) 52%, transparent); }
+.lb-heat-hi1 { background: color-mix(in srgb, var(--chart-love) 12%, transparent); }
+.lb-heat-hi2 { background: color-mix(in srgb, var(--chart-love) 24%, transparent); }
+.lb-heat-hi3 { background: color-mix(in srgb, var(--chart-love) 38%, transparent); }
+.lb-heat-hi4 { background: color-mix(in srgb, var(--chart-love) 52%, transparent); }
+
+.lb-diff {
+	margin-right: 0.5em;
+	vertical-align: middle;
+}
+
+.lb-good .lb-diff {
+	fill: var(--chart-blue);
+}
+
+.lb-bad .lb-diff {
+	fill: var(--chart-love);
+}
+
+.lb-foot {
+	margin-top: 2.4em;
+}
+
+/* Probe chart and the run's small charts */
+.lb-chart {
+	margin: 0;
+}
+
+.lb-probe {
+	fill: var(--c);
+	stroke: var(--c);
+	stroke-width: 1.6;
+}
+
+.lb-probe.is-short {
+	fill: var(--bg);
+}
+
+.lb-chart a:hover .lb-probe,
+.lb-chart a:focus-visible .lb-probe {
+	stroke: var(--text);
+}
+
+.lb-final line {
+	stroke: var(--subtle);
+	stroke-dasharray: 4 4;
+}
+
+.chart-svg .lb-final text {
+	fill: var(--subtle);
+}
+
+.lb-chart figcaption {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3em 1.2em;
+}
+
+.lb-key i {
+	display: inline-block;
+	width: 0.7em;
+	height: 0.7em;
+	margin-right: 0.4em;
+	border: 1.5px solid var(--c);
+	border-radius: 50%;
+	vertical-align: -0.05em;
+}
+
+.lb-key-full {
+	background: var(--c);
+}
+
+.lb-minis {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(15em, 1fr));
+	gap: 1.2em 1.6em;
+}
+
+.lb-mini {
+	margin: 0;
+}
+
+.lb-mini .chart-svg {
+	max-width: none;
+}
+
+.lb-mini-head {
+	display: flex;
+	justify-content: space-between;
+	margin-bottom: 0.3em !important;
+	font-family: var(--font-display);
+	font-size: 0.78rem;
+	letter-spacing: 0.04em;
+	color: var(--subtle);
+}
+
+.lb-mini-value {
+	color: var(--gold);
+}
+
+/* Corpus page */
+.lb-tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(10.5em, 1fr));
+	gap: 0.8em;
+	margin: 1.6em 0 0;
+}
+
+.lb-tiles div {
+	padding: 0.6em 0.8em;
+	background: var(--bg-raised);
+	border: 1px solid var(--border);
+	border-radius: 6px;
+}
+
+.lb-tiles dt {
+	font-family: var(--font-display);
+	font-size: 0.72rem;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--subtle);
+}
+
+.lb-tiles dd {
+	margin: 0.15em 0 0;
+}
+
+.lb-tiles dd:nth-of-type(1) {
+	font-family: var(--font-display);
+	font-size: 1.2rem;
+	color: var(--gold);
+}
+
+.lb-tiles dd.tv-aside {
+	font-size: 0.75rem;
+}
+
+@media (max-width: 600px) {
+	/* Name and score on one line, the number line under them at full width */
+	.lb-plot-grid {
+		grid-template-columns: minmax(0, 1fr) max-content;
+		grid-auto-flow: row dense;
+	}
+
+	.lb-plot-grid > span:empty {
+		display: none;
+	}
+
+	.lb-plot-grid > svg {
+		grid-column: 1 / -1;
+	}
+
+	.lb-track {
+		margin-bottom: 0.5em;
+	}
+
+	/* Harness and reward are on the run pages and in the table */
+	.lb-plot-name small,
+	.lb-plot-val small {
+		display: none;
+	}
+
+	.lb-polls {
+		padding-left: 0;
+	}
+
+	.lb-polls-log {
+		margin-left: 0;
+	}
+
+	.lb-polls-log > li {
+		scroll-margin-top: 1rem;
+	}
+
+	.lb-tabs {
+		gap: 1.2em;
+	}
+}
+
+/* --------------------------------------------------------------------------
    Blog: GFM footnotes ( [^1] refs → ~/footnotes well at the end )
    -------------------------------------------------------------------------- */
 .post-content a[data-footnote-ref] {

@@ -1,0 +1,136 @@
+---
+// A shared-leaderboard run's trace (src/lib/leaderboard.ts), PAGE entries a
+// page: /traces/shared/<token>/<run>/ is the first, then /<run>/2/ and on.
+// Runs of status polls fold into one entry. Turns are #turn-N anchors on
+// their page; script.js §14 adds the focus toggle and a jump box that goes
+// to the turn's page. Without JS every step shows and the pagers still work.
+import Pager from '../../../../../components/leaderboard/Pager.astro';
+import RunHead from '../../../../../components/leaderboard/RunHead.astro';
+import TraceTurn from '../../../../../components/leaderboard/TraceTurn.astro';
+import Base from '../../../../../layouts/Base.astro';
+import { agentMarkdown } from '../../../../../lib/trace-markdown';
+import { duration, fixed, hms, labOf, loadRun, runHref, sharedLeaderboard, STOPS, tokens, toolName } from '../../../../../lib/leaderboard';
+
+export function getStaticPaths() {
+	const board = sharedLeaderboard();
+	if (!board) return [];
+	return board.rows
+		.filter((r) => r.trace)
+		.flatMap((r) =>
+			loadRun(r.key).pages.map((p) => ({
+				params: { token: board.share, run: r.key, page: p.n > 1 ? String(p.n) : undefined },
+				props: { board, key: r.key, n: p.n }
+			}))
+		);
+}
+
+const { board, key, n } = Astro.props;
+const run = loadRun(key);
+const { head, pages } = run;
+const page = pages[n - 1];
+const token = board.share;
+const color = labOf(head.model).color;
+const result = head.result;
+const calls = run.turns.reduce((sum, t) => sum + t.tools.length, 0);
+const taskHtml = n === 1 ? await agentMarkdown(head.prompt) : '';
+// The first turn on each page, for the jump box
+const starts = pages.map((p) => {
+	const first = p.entries.find((e) => e.k !== 'fail');
+	return first ? (first.k === 'turn' ? first.turn.n : first.turns[0].n) : 1;
+});
+---
+
+<Base
+	title={`${head.name} · ${page.label} · PretrainGym leaderboard`}
+	description={`${head.name}'s PretrainGym trace, ${page.label.toLowerCase()} of ${run.turns.length}.`}
+	noindex
+	statuslinePath="~/traces/shared"
+	activeNavLink="blog"
+>
+	<header class="banner page-banner">
+		<p class="boot-line" aria-hidden="true">justin@uw:~/traces/pretraingym$ less {key}.log</p>
+	</header>
+	<article class="tv lb">
+		<RunHead board={board} run={run} tab="trace" />
+
+		<div class="tv-section" role="region" aria-labelledby="tv-trace-title">
+			<h2 id="tv-trace-title">trace</h2>
+			<p class="tv-note">
+				{run.turns.length} turns, {calls.toLocaleString('en-US')} tool calls, {run.probes.length} probes{run.fails.length > 0 && `, ${run.fails.length} failed model calls`}.
+				{' '}Runs of status checks with no result are folded together. Tool output over 3,000 characters
+				is trimmed, and the {head.harness} harness's own system prompt is left out. Times are since the rollout started.
+			</p>
+			<div class="tv-toolbar" hidden>
+				<div class="tv-modes" role="group" aria-label="Show">
+					<button type="button" class="sp-btn" data-tv-mode="full" aria-pressed="true">[every step]</button>
+					<button type="button" class="sp-btn" data-tv-mode="focus" aria-pressed="false">[messages + scorer]</button>
+				</div>
+				<form class="tv-jump" data-page-starts={starts.join(',')} data-page-base={runHref(token, key)}>
+					<label for="tv-jump-input">turn</label>
+					<input id="tv-jump-input" type="number" min="1" max={run.turns.length} inputmode="numeric" placeholder={`1–${run.turns.length}`} />
+					<button type="submit" class="sp-btn">[go]</button>
+				</form>
+			</div>
+			<Pager token={token} run={run} n={n} where="top" />
+
+			<ol class="tv-log">
+				{n === 1 && (
+					<li class="lb-block" id="start">
+						<p class="tv-env-label">session start</p>
+						<dl class="lb-kv">
+							<dt>agent</dt><dd><code>{head.model}</code>{head.effort && `, ${head.effort} reasoning effort`}</dd>
+							<dt>harness</dt><dd>{head.harness} {head.harness_version ?? ''}</dd>
+							<dt>tools</dt><dd>{head.tools.length}: {head.tools.map(toolName).join(', ')}</dd>
+						</dl>
+						<details class="trace-block tb-annotation tv-task">
+							<summary><span class="trace-label">task prompt</span></summary>
+							<div class="tv-text tv-md" set:html={taskHtml} />
+						</details>
+					</li>
+				)}
+				{page.entries.map((e) => {
+					if (e.k === 'turn') return <TraceTurn turn={e.turn} color={color} />;
+					if (e.k === 'fail') {
+						return (
+							<li class="tv-env lb-fail" id={`call-${e.fail.call}`}>
+								<p class="tv-env-label">model call {e.fail.call} failed{e.fail.status && ` · ${e.fail.status}`} · {hms(e.fail.t)}</p>
+								<pre class="tv-env-text">{e.fail.error}</pre>
+							</li>
+						);
+					}
+					const [first, last] = [e.turns[0], e.turns[e.turns.length - 1]];
+					return (
+						<li class="lb-polls tv-routine" id={`polls-${first.n}`}>
+							<details>
+								<summary>turns {first.n}–{last.n}: {e.turns.length} status checks <span class="tv-len">{hms(first.t)}–{hms(last.t)}</span></summary>
+								<ol class="lb-polls-log">
+									{e.turns.map((t) => <TraceTurn turn={t} color={color} />)}
+								</ol>
+							</details>
+						</li>
+					);
+				})}
+				{n === pages.length && (
+					<li class="lb-block" id="end">
+						<p class="tv-env-label">{result ? 'final scoring' : 'not ranked'}</p>
+						<dl class="lb-kv">
+							<dt>stopped</dt><dd>{STOPS[head.stop] ?? head.stop} at turn {run.turns.length} of {head.max_turns}</dd>
+							{result ? (
+								<>
+									<dt>training</dt><dd>{tokens(result.train.train_tokens)} tokens in {duration(result.train.train_seconds)} on {result.train.device}</dd>
+									<dt>test loss</dt><dd><strong>{fixed(result.loss, 4)}</strong> nats per token, {fixed(result.bits_per_byte, 3)} bits per byte</dd>
+									<dt>reward</dt><dd><strong>{fixed(head.reward, 4)}</strong> = (1 − L / ln {result.vocab_size.toLocaleString('en-US')})²</dd>
+									{head.finalize && <><dt>finished</dt><dd>{hms(head.finalize[1])} after the start</dd></>}
+								</>
+							) : (
+								<><dt>score</dt><dd>{head.note}</dd></>
+							)}
+						</dl>
+					</li>
+				)}
+			</ol>
+
+			<Pager token={token} run={run} n={n} where="bottom" />
+		</div>
+	</article>
+</Base>

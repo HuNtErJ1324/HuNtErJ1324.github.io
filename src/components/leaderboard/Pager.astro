@@ -1,0 +1,29 @@
+---
+// Previous / next and a list of every page of a shared-leaderboard trace.
+// Plain links in a <details>, so it works without JS.
+import { runHref, type Run } from '../../lib/leaderboard';
+
+interface Props {
+	token: string;
+	run: Run;
+	n: number;
+	where: 'top' | 'bottom';
+}
+
+const { token, run, n, where } = Astro.props;
+const { pages } = run;
+const key = run.head.key;
+---
+
+<nav class={`lb-pager lb-pager-${where}`} aria-label={`Trace pages (${where})`}>
+	{n > 1 ? <a href={runHref(token, key, n - 1)} rel="prev">‹ prev</a> : <span aria-hidden="true">‹ prev</span>}
+	<details class="lb-picker">
+		<summary>{pages[n - 1].label} <span class="tv-len">({n}/{pages.length})</span></summary>
+		<ol>
+			{pages.map((p) => (
+				<li><a href={runHref(token, key, p.n)} aria-current={p.n === n ? 'page' : undefined}>{p.label}</a></li>
+			))}
+		</ol>
+	</details>
+	{n < pages.length ? <a href={runHref(token, key, n + 1)} rel="next">next ›</a> : <span aria-hidden="true">next ›</span>}
+</nav>

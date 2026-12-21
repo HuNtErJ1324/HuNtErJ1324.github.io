@@ -1,0 +1,153 @@
+---
+// A shared-leaderboard run's corpus and score: what final scoring found in
+// the corpus, test loss by Paloma subset against DCLM-baseline, the agent's
+// own last message, every download, and the run's details.
+import RunHead from '../../../../../components/leaderboard/RunHead.astro';
+import Base from '../../../../../layouts/Base.astro';
+import { agentMarkdown } from '../../../../../lib/trace-markdown';
+import { duration, fixed, gb, hms, labOf, loadRun, money, sharedLeaderboard, signed, SUBSETS, tokens } from '../../../../../lib/leaderboard';
+
+export function getStaticPaths() {
+	const board = sharedLeaderboard();
+	if (!board) return [];
+	return board.rows.filter((r) => r.trace).map((r) => ({ params: { token: board.share, run: r.key }, props: { board, key: r.key } }));
+}
+
+const { board, key } = Astro.props;
+const run = loadRun(key);
+const { head, downloads } = run;
+const result = head.result;
+const color = labOf(head.model).color;
+const dclm = board.references.find((r) => r.key === 'dclm')!;
+const finalHtml = head.final_message ? await agentMarkdown(head.final_message) : null;
+const subsets = result
+	? Object.entries(result.losses).sort((a, b) => a[1] - dclm.losses[a[0]] - (b[1] - dclm.losses[b[0]]))
+	: [];
+const widest = Math.max(...subsets.map(([s, v]) => Math.abs(v - dclm.losses[s])));
+const bytes = downloads.reduce((sum, d) => sum + d.bytes, 0);
+const prep = result?.prepare;
+const usage = head.usage;
+---
+
+<Base
+	title={`${head.name} · corpus · PretrainGym leaderboard`}
+	description={`${head.name}'s PretrainGym corpus and score.`}
+	noindex
+	statuslinePath="~/traces/shared"
+	activeNavLink="blog"
+>
+	<header class="banner page-banner">
+		<p class="boot-line" aria-hidden="true">justin@uw:~/traces/pretraingym$ du -sh corpus/</p>
+	</header>
+	<article class="tv lb">
+		<RunHead board={board} run={run} tab="corpus" />
+
+		{prep && (
+			<dl class="lb-tiles">
+				<div><dt>documents</dt><dd>{prep.documents.toLocaleString('en-US')}</dd><dd class="tv-aside">{prep.documents_short.toLocaleString('en-US')} under 13 words dropped</dd></div>
+				<div><dt>characters</dt><dd>{(prep.characters / 1e9).toFixed(2)}B</dd><dd class="tv-aside">{prep.files} file{prep.files === 1 ? '' : 's'} in corpus/</dd></div>
+				<div><dt>training tokens</dt><dd>{tokens(prep.tokens)}</dd><dd class="tv-aside">{prep.exhausted ? 'corpus repeated' : 'no repetition'}</dd></div>
+				<div><dt>held-out text cut</dt><dd>{(prep.characters_removed / 1e6).toFixed(2)}M chars</dd><dd class="tv-aside">from {prep.documents_changed.toLocaleString('en-US')} documents</dd></div>
+			</dl>
+		)}
+
+		{result && (
+			<section class="tv-section" aria-labelledby="lb-subsets-title">
+				<h2 id="lb-subsets-title">test loss by Paloma subset</h2>
+				<p class="tv-note">
+					Final training on the agent's corpus, evaluated on the private part of the held-out set, next to DCLM-baseline
+					trained the same way, best subset first.
+				</p>
+				<div class="tv-table-wrap">
+					<table class="tv-jobs lb-table">
+						<thead>
+							<tr><th scope="col">subset</th><th scope="col">{head.name}</th><th scope="col">DCLM-baseline</th><th scope="col">difference</th></tr>
+						</thead>
+						<tbody>
+							{subsets.map(([s, v]) => {
+								const d = v - dclm.losses[s];
+								return (
+									<tr>
+										<td>{SUBSETS[s] ?? s}</td>
+										<td class="tv-num">{fixed(v, 3)}</td>
+										<td class="tv-num">{fixed(dclm.losses[s], 3)}</td>
+										<td class={`tv-num ${d < 0 ? 'lb-good' : 'lb-bad'}`}>
+											<svg class="lb-diff" width="96" height="8" aria-hidden="true"><rect width={Math.max(2, Math.round((Math.abs(d) / widest) * 96))} height="8" rx="2" /></svg>
+											{signed(d)}
+										</td>
+									</tr>
+								);
+							})}
+							<tr class={`is-best c-${color}`}>
+								<td>mean (the reward's L)</td>
+								<td class="tv-num">{fixed(result.loss, 3)}</td>
+								<td class="tv-num">{fixed(dclm.test_loss, 3)}</td>
+								<td class="tv-num">{signed(result.loss - dclm.test_loss)}</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+			</section>
+		)}
+
+		<section class="tv-section" aria-labelledby="lb-final-title">
+			<h2 id="lb-final-title">what the agent says it built</h2>
+			{finalHtml ? (
+				<>
+					<p class="tv-note">The agent's last message, unedited.</p>
+					<div class={`tv-say tv-md c-${color}`} set:html={finalHtml} />
+				</>
+			) : (
+				<p class="tv-note">No final message: the run ended while the agent was still working.</p>
+			)}
+		</section>
+
+		<section class="tv-section" aria-labelledby="lb-downloads-title">
+			<h2 id="lb-downloads-title">downloads</h2>
+			<p class="tv-note">
+				Every Hugging Face download that finished, each at its newest commit on or before the 2025-12-31 cutoff. Refused
+				files were mostly held-out text, screened on the host.
+			</p>
+			<div class="tv-table-wrap">
+				<table class="tv-jobs lb-table">
+					<thead>
+						<tr><th scope="col">at</th><th scope="col">repository</th><th scope="col">files</th><th scope="col">size</th><th scope="col">refused</th></tr>
+					</thead>
+					<tbody>
+						{downloads.map((d) => (
+							<tr>
+								<td class="tv-num">{hms(d.t)}</td>
+								<td class="lb-wrap">{d.repo}</td>
+								<td class="tv-num">{d.files}</td>
+								<td class="tv-num">{(d.bytes / 1e9).toFixed(2)} GB</td>
+								<td class="tv-num">{d.refused || ''}</td>
+							</tr>
+						))}
+						<tr class="lb-base">
+							<td></td>
+							<td>total</td>
+							<td class="tv-num">{downloads.reduce((sum, d) => sum + d.files, 0)}</td>
+							<td class="tv-num">{gb(bytes)}</td>
+							<td class="tv-num">{downloads.reduce((sum, d) => sum + d.refused, 0)}</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+		</section>
+
+		<section class="tv-section" aria-labelledby="lb-details-title">
+			<h2 id="lb-details-title">run details</h2>
+			<dl class="lb-kv">
+				<dt>agent time</dt><dd>{duration(head.agent_s)} (model {duration(head.model_s)})</dd>
+				<dt>final scoring</dt><dd>{head.finalize && result ? duration(head.finalize[1] - head.finalize[0]) : '–'}</dd>
+				<dt>failed model calls</dt><dd>{run.fails.length}</dd>
+				<dt>input, uncached</dt><dd>{tokens(usage.prompt_tokens)}</dd>
+				<dt>input, cache reads</dt><dd>{tokens(usage.cached_input_tokens)}</dd>
+				<dt>output</dt><dd>{tokens(usage.completion_tokens)} ({tokens(usage.reasoning_tokens)} reasoning)</dd>
+				<dt>model cost</dt><dd>{money(usage.cost)}</dd>
+				<dt>package</dt><dd>pretrain_gym {head.package}</dd>
+				<dt>run</dt><dd><code>{head.run_id}</code></dd>
+			</dl>
+		</section>
+	</article>
+</Base>

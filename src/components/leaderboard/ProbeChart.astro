@@ -1,0 +1,78 @@
+---
+// Every finished probe of a shared-leaderboard run: validation loss at the
+// hour it finished, filled at the full budget and hollow below it, the best
+// full-budget result so far as a line, and the final test loss dashed. Each
+// point links to the turn that started the probe. Static SVG in a wide and a
+// compact drawing, like <LineChart full>.
+import { FULL_TOKENS, fixed, hms, labOf, type Run, tokens, turnHref } from '../../lib/leaderboard';
+import { r1 } from '../../lib/charts';
+
+interface Props {
+	token: string;
+	run: Run;
+}
+
+const { token, run } = Astro.props;
+const done = run.probes.filter((p) => p.val_loss != null && p.end != null);
+const full = done.filter((p) => p.tokens >= FULL_TOKENS).sort((a, b) => a.end! - b.end!);
+const final = run.head.result?.loss;
+const color = labOf(run.head.model).color;
+
+const vals = done.map((p) => p.val_loss!).sort((a, b) => a - b);
+const lo = Math.floor((Math.min(vals[0] ?? 3, final ?? Infinity) - 0.05) * 10) / 10;
+const top = Math.ceil(Math.min(vals[vals.length - 1] ?? 4, (vals[Math.floor(0.9 * (vals.length - 1))] ?? 4) + 0.3) * 10) / 10;
+const hi = Math.max(top, lo + 0.2);
+const step = hi - lo > 2 ? 0.5 : hi - lo > 0.8 ? 0.2 : 0.1;
+const levels: number[] = [];
+for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) levels.push(Math.round(v * 10) / 10);
+const hours = run.end / 3600;
+const hourStep = hours > 12 ? 4 : hours > 5 ? 2 : 1;
+const hourTicks = Array.from({ length: Math.floor(hours / hourStep) + 1 }, (_, i) => i * hourStep);
+
+let best = Infinity;
+const bestLine = full.map((p) => [p.end!, (best = Math.min(best, p.val_loss!))] as const);
+
+const drawings = [
+	{ variant: 'chart-svg-full', W: 720, H: 300, L: 44, R: 14, T: 12, B: 30 },
+	{ variant: 'chart-svg-compact', W: 340, H: 250, L: 36, R: 8, T: 10, B: 28 }
+];
+---
+
+{done.length === 0 ? (
+	<p class="tv-note">No probe finished.</p>
+) : (
+	<figure class={`lb-chart c-${color}`}>
+		{drawings.map(({ variant, W, H, L, R, T, B }) => {
+			const x = (t: number) => r1(L + (Math.min(t, run.end) / run.end) * (W - L - R));
+			const y = (v: number) => r1(T + ((hi - Math.min(hi, v)) / (hi - lo)) * (H - T - B));
+			return (
+				<svg class={`chart-svg ${variant}`} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Validation loss of every probe over the run">
+					<g class="chart-grid">
+						{levels.map((v) => <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} />)}
+					</g>
+					<g class="chart-ticks">
+						{levels.map((v) => <text x={L - 6} y={y(v) + 4} text-anchor="end">{v.toFixed(1)}</text>)}
+						{hourTicks.map((h) => <text x={x(h * 3600)} y={H - 8} text-anchor="middle">{h}h</text>)}
+					</g>
+					{final != null && (
+						<g class="lb-final">
+							<line x1={L} x2={W - R} y1={y(final)} y2={y(final)} />
+							<text x={W - R} y={y(final) + 15} text-anchor="end">final test {fixed(final, 3)}</text>
+						</g>
+					)}
+					{bestLine.length > 0 && <polyline class="chart-line" points={bestLine.map(([t, v]) => `${x(t)},${y(v)}`).join(' ')} />}
+					{done.map((p) => {
+						const isFull = p.tokens >= FULL_TOKENS;
+						const dot = <circle class={isFull ? 'lb-probe' : 'lb-probe is-short'} cx={x(p.end!)} cy={y(p.val_loss!)} r={isFull ? 4.5 : 3.6}><title>{`probe ${p.n}${p.turn ? `, started in turn ${p.turn}` : ''}: val loss ${fixed(p.val_loss, 3)} on ${tokens(p.tokens)} tokens, finished at ${hms(p.end!)}`}</title></circle>;
+						return p.turn ? <a href={turnHref(token, run, p.turn)}>{dot}</a> : dot;
+					})}
+				</svg>
+			);
+		})}
+		<figcaption>
+			<span class="lb-key"><i class="lb-key-full"></i>400M tokens</span>
+			<span class="lb-key"><i class="lb-key-short"></i>fewer tokens</span>
+			<span>The line is the best full-budget probe so far{final != null && '; dashed, the final test loss'}. Points above {hi.toFixed(1)} sit on the top edge. Open a point for the turn that started it.</span>
+		</figcaption>
+	</figure>
+)}

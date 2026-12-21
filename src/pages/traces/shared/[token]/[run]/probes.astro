@@ -1,0 +1,96 @@
+---
+// A shared-leaderboard run's probes: every scorer job on a chart and in a
+// table, each linked to the turn that started it, and how the run's context,
+// downloads and turns grew.
+import MiniChart from '../../../../../components/leaderboard/MiniChart.astro';
+import ProbeChart from '../../../../../components/leaderboard/ProbeChart.astro';
+import RunHead from '../../../../../components/leaderboard/RunHead.astro';
+import Base from '../../../../../layouts/Base.astro';
+import { FULL_TOKENS, fixed, gb, hms, labOf, loadRun, sharedLeaderboard, tokens, turnHref } from '../../../../../lib/leaderboard';
+
+export function getStaticPaths() {
+	const board = sharedLeaderboard();
+	if (!board) return [];
+	return board.rows.filter((r) => r.trace).map((r) => ({ params: { token: board.share, run: r.key }, props: { board, key: r.key } }));
+}
+
+const { board, key } = Astro.props;
+const run = loadRun(key);
+const { head, probes, turns, downloads } = run;
+const token = board.share;
+const color = labOf(head.model).color;
+const done = probes.filter((p) => p.val_loss != null);
+const best = (list: typeof done) => (list.length ? Math.min(...list.map((p) => p.val_loss!)) : null);
+const bestFull = best(done.filter((p) => p.tokens >= FULL_TOKENS));
+const bestShort = best(done.filter((p) => p.tokens < FULL_TOKENS));
+const outcomes = Object.entries(Object.groupBy(probes, (p) => p.status)).map(([status, list]) => `${list!.length} ${status}`);
+
+const ctxMax = Math.max(1, ...turns.map((t) => t.ctx / 1000));
+const ctxStep = ctxMax > 500 ? 200 : 50;
+let total = 0;
+const downloaded: [number, number][] = [[0, 0], ...downloads.map((d): [number, number] => [d.t, (total += d.bytes) / 1e9]), [run.end, total / 1e9]];
+---
+
+<Base
+	title={`${head.name} · probes · PretrainGym leaderboard`}
+	description={`${head.name}'s PretrainGym probes: ${probes.length} scorer jobs.`}
+	noindex
+	statuslinePath="~/traces/shared"
+	activeNavLink="blog"
+>
+	<header class="banner page-banner">
+		<p class="boot-line" aria-hidden="true">justin@uw:~/traces/pretraingym$ grep score {key}.log</p>
+	</header>
+	<article class="tv lb">
+		<RunHead board={board} run={run} tab="probes" />
+
+		<section class="tv-section" aria-labelledby="lb-probe-chart-title">
+			<h2 id="lb-probe-chart-title">validation loss of every probe</h2>
+			<p class="tv-note">
+				Each scorer run on the public part of the held-out set, at the hour it finished.
+			</p>
+			<ProbeChart token={token} run={run} />
+		</section>
+
+		<section class="tv-section" aria-labelledby="lb-metrics-title">
+			<h2 id="lb-metrics-title">over the run</h2>
+			<div class="lb-minis">
+				<MiniChart title="context per turn" value={tokens(turns[turns.length - 1]?.ctx)} data={turns.map((t) => [t.t, t.ctx / 1000])} end={run.end} max={Math.ceil(ctxMax / ctxStep) * ctxStep} format={(v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}M` : `${v.toFixed(0)}K`)} color={color} />
+				<MiniChart title="data downloaded" value={gb(total)} data={downloaded} end={run.end} max={Math.max(10, Math.ceil(total / 1e10) * 10)} format={(v) => `${v.toFixed(0)}G`} color={color} />
+				<MiniChart title="turns used" value={`${turns.length} / ${head.max_turns}`} data={turns.map((t) => [t.t, t.n])} end={run.end} max={head.max_turns} format={(v) => v.toFixed(0)} color={color} />
+			</div>
+		</section>
+
+		<section class="tv-section" aria-labelledby="lb-probe-log-title">
+			<h2 id="lb-probe-log-title">probe log</h2>
+			<p class="tv-note">
+				{probes.length} scorer jobs in start order, {probes.filter((p) => p.tokens >= FULL_TOKENS).length} at the full
+				budget{outcomes.length > 0 && `; ${outcomes.join(', ')}`}. Highlighted rows are the best at each budget.
+			</p>
+			<div class="tv-table-wrap">
+				<table class="tv-jobs lb-table">
+					<thead>
+						<tr><th scope="col">#</th><th scope="col">started in</th><th scope="col">tokens</th><th scope="col">val loss</th><th scope="col">last train loss</th><th scope="col">outcome</th><th scope="col">submitted</th><th scope="col">finished</th></tr>
+					</thead>
+					<tbody>
+						{probes.map((p) => {
+							const isBest = p.val_loss != null && (p.val_loss === bestFull || p.val_loss === bestShort);
+							return (
+								<tr class={isBest ? `is-best c-${color}` : p.status !== 'done' ? 'lb-dim' : undefined}>
+									<td>{p.n}</td>
+									<td>{p.turn ? <a href={turnHref(token, run, p.turn)}>turn {p.turn}</a> : '–'}</td>
+									<td class="tv-num">{tokens(p.tokens)}</td>
+									<td class="tv-num">{fixed(p.val_loss, 3)}{isBest && <span class="visually-hidden"> (best at this budget)</span>}</td>
+									<td class="tv-num">{fixed(p.train_loss, 3)}</td>
+									<td>{p.status}{p.status !== 'done' && p.stage && <span class="tv-aside"> ({p.stage})</span>}</td>
+									<td class="tv-num">{hms(p.start)}</td>
+									<td class="tv-num">{p.end != null ? hms(p.end) : '–'}</td>
+								</tr>
+							);
+						})}
+					</tbody>
+				</table>
+			</div>
+		</section>
+	</article>
+</Base>

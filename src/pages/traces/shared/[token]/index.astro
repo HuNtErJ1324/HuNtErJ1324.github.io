@@ -1,0 +1,242 @@
+---
+// The PretrainGym leaderboard shared by link (src/lib/leaderboard.ts): every
+// ranked row on a number line against the reference corpora, the full table
+// (script.js §15 sorts it), loss by Paloma subset against DCLM-baseline, and
+// the attempts that don't count. Each row links to its run's trace.
+import Base from '../../../../layouts/Base.astro';
+import {
+	duration,
+	fixed,
+	gb,
+	money,
+	ranked,
+	runHref,
+	sharedLeaderboard,
+	signed,
+	SUBSETS,
+	words,
+	ymd
+} from '../../../../lib/leaderboard';
+
+export function getStaticPaths() {
+	const board = sharedLeaderboard();
+	return board ? [{ params: { token: board.share }, props: { board } }] : [];
+}
+
+const { board } = Astro.props;
+const token = board.share;
+const order = ranked(board);
+const unranked = board.rows.filter((r) => !r.valid);
+const { noise } = board;
+const refs = [...board.references].sort((a, b) => b.test_loss - a.test_loss);
+const dclm = refs.find((r) => r.key === 'dclm')!;
+const matched = refs.find((r) => r.upper)!;
+const loss = (r: { test_loss?: number | null }) => r.test_loss!;
+const beat = order.filter((r) => loss(r) < matched.test_loss - noise).length;
+const below = order.filter((r) => loss(r) > dclm.test_loss + noise).length;
+const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+// The number line: test loss, zoomed to the scores
+const values = [...order.map(loss), ...refs.map((r) => r.test_loss)];
+const lo = Math.floor((Math.min(...values) - 0.04) * 20) / 20;
+const hi = Math.ceil((Math.max(...values) + 0.04) * 20) / 20;
+const frac = (v: number) => (v - lo) / (hi - lo);
+const pct = (v: number) => `${(frac(v) * 100).toFixed(2)}%`;
+const anchor = (v: number) => (frac(v) < 0.3 ? 'start' : frac(v) > 0.7 ? 'end' : 'middle');
+const ticks: number[] = [];
+for (let v = Math.ceil(lo * 10) / 10; v <= hi + 1e-9; v += 0.1) ticks.push(Math.round(v * 10) / 10);
+
+// Loss by subset minus DCLM-baseline's, shaded in four steps by size
+const names = Object.keys(SUBSETS);
+const span = Math.max(...order.flatMap((r) => names.map((s) => Math.abs(r.losses![s] - dclm.losses[s]))));
+const heat = (d: number) => `lb-heat-${d < 0 ? 'lo' : 'hi'}${Math.min(4, Math.ceil((Math.abs(d) / span) * 4))}`;
+const packages = [...new Set(order.map((r) => r.package))].sort();
+---
+
+<Base
+	title="PretrainGym leaderboard"
+	description={`${order.length} coding agents, each building a 400M-token pretraining corpus in 500 turns, ranked by test loss on Paloma.`}
+	noindex
+	statuslinePath="~/traces/shared"
+	activeNavLink="blog"
+>
+	<header class="banner page-banner">
+		<p class="boot-line" aria-hidden="true">justin@uw:~/traces/pretraingym$ ls</p>
+	</header>
+	<article class="tv lb">
+		<header class="tv-head">
+			<h1>PretrainGym leaderboard</h1>
+			<p class="draft-note">Shared by link. It isn't listed on this site, and search engines are asked to skip it.</p>
+			<p class="tv-lede">
+				<strong>{order[0].name} leads, and {words(beat)} of {words(order.length)} agents beat the Paloma-matched corpus.</strong>
+				{' '}Each agent had 500 turns to build a 400M-token pretraining corpus. The same small GPT-style model trains on it
+				once and is scored by its mean cross-entropy L on the private test split of 12 Paloma subsets, which the agents
+				aren't told about; reward = (1 − L / ln 49152)². The dashed lines are reference corpora trained the same way.
+				Paloma-matched was built knowing the test distribution, so it marks headroom rather than competing.
+				{' '}{capital(words(below))} agent{below === 1 ? '' : 's'} finished worse than plain DCLM-baseline.
+			</p>
+		</header>
+
+		<figure class="lb-plot">
+			<div class="lb-plot-grid">
+				<span></span>
+				<svg class="lb-refs" height={refs.length * 15 + 4} aria-hidden="true">
+					{refs.map((r, i) => (
+						<text class={r.upper ? 'is-upper' : undefined} x={pct(r.test_loss)} y={11 + i * 15} text-anchor={anchor(r.test_loss)}>{r.name} {fixed(r.test_loss, 3)}</text>
+					))}
+				</svg>
+				<span></span>
+				{order.map((r, i) => (
+					<>
+						<a class="lb-plot-name" href={runHref(token, r.key)}>
+							<span class="lb-rank">{i + 1}</span>
+							<span>{r.name}<small>{r.harness}</small></span>
+						</a>
+						<svg class="lb-track" height="28" aria-hidden="true">
+							{refs.map((ref) => <line class={ref.upper ? 'lb-ref is-upper' : 'lb-ref'} x1={pct(ref.test_loss)} x2={pct(ref.test_loss)} y1="0" y2="28" />)}
+							<rect class="lb-noise" x={pct(loss(r) - noise)} width={`${((2 * noise) / (hi - lo) * 100).toFixed(2)}%`} y="9" height="10" rx="3" />
+							<circle class="lb-dot" cx={pct(loss(r))} cy="14" r="5.5" />
+						</svg>
+						<span class="lb-plot-val">{fixed(r.test_loss, 3)}<small>reward {fixed(r.reward, 3)}</small></span>
+					</>
+				))}
+				<span></span>
+				<svg class="lb-axis" height="18" aria-hidden="true">
+					{ticks.map((t, i) => <text class={i % 2 ? 'is-minor' : undefined} x={pct(t)} y="13" text-anchor={frac(t) < 0.03 ? 'start' : frac(t) > 0.97 ? 'end' : 'middle'}>{t.toFixed(1)}</text>)}
+				</svg>
+				<span></span>
+			</div>
+			<figcaption>
+				Test loss in nats per token; lower is better. The band on each dot is seed noise, ±{fixed(noise, 3)} (3 SD over
+				three DCLM-baseline seeds). Open a model for its trace.
+			</figcaption>
+		</figure>
+
+		<section class="tv-section" aria-labelledby="lb-rows-title">
+			<h2 id="lb-rows-title">every ranked row</h2>
+			<p class="tv-note">
+				Final scores and what each agent spent getting there. Tap a column to sort. Model cost is the API cost the run
+				recorded; agent time runs from the first request to the agent stopping.
+			</p>
+			<div class="tv-table-wrap">
+				<table class="tv-jobs lb-table" data-sortable>
+					<thead>
+						<tr>
+							<th scope="col" data-sort="num">#</th>
+							<th scope="col" data-sort="text">model</th>
+							<th scope="col" data-sort="text">harness</th>
+							<th scope="col" data-sort="num" aria-sort="ascending">test loss</th>
+							<th scope="col" data-sort="num">reward</th>
+							<th scope="col" data-sort="num">vs DCLM</th>
+							<th scope="col" data-sort="num">turns</th>
+							<th scope="col" data-sort="num">probes</th>
+							<th scope="col" data-sort="num">best full probe</th>
+							<th scope="col" data-sort="num">data</th>
+							<th scope="col" data-sort="num">refused files</th>
+							<th scope="col" data-sort="num">agent time</th>
+							<th scope="col" data-sort="num">model cost</th>
+							<th scope="col" data-sort="text">package</th>
+						</tr>
+					</thead>
+					<tbody>
+						{order.map((r, i) => {
+							const d = loss(r) - dclm.test_loss;
+							return (
+								<tr>
+									<td data-v={i + 1}>{i + 1}</td>
+									<td><a href={runHref(token, r.key)}>{r.name}</a></td>
+									<td>{r.harness} <span class="tv-aside">{r.harness_version?.split('-')[0]}</span></td>
+									<td class="tv-num" data-v={r.test_loss}><strong>{fixed(r.test_loss, 4)}</strong></td>
+									<td class="tv-num" data-v={r.reward}>{fixed(r.reward, 4)}</td>
+									<td class={`tv-num ${d < -noise ? 'lb-good' : d > noise ? 'lb-bad' : 'tv-aside'}`} data-v={d}>{signed(d)}</td>
+									<td class="tv-num" data-v={r.turns}>{r.turns} <span class="tv-aside">{r.stop === 'max_turns' ? 'all used' : 'stopped'}</span></td>
+									<td class="tv-num" data-v={r.probes}>{r.probes} <span class="tv-aside">({r.full_probes} full)</span></td>
+									<td class="tv-num" data-v={r.best_full_probe ?? ''}>{fixed(r.best_full_probe, 3)}</td>
+									<td class="tv-num" data-v={r.download_bytes}>{gb(r.download_bytes ?? 0)}</td>
+									<td class="tv-num" data-v={r.refused}>{r.refused}</td>
+									<td class="tv-num" data-v={r.agent_s}>{duration(r.agent_s)}</td>
+									<td class="tv-num" data-v={r.cost}>{money(r.cost)}</td>
+									<td>{r.package}</td>
+								</tr>
+							);
+						})}
+					</tbody>
+				</table>
+			</div>
+		</section>
+
+		<section class="tv-section" aria-labelledby="lb-heat-title">
+			<h2 id="lb-heat-title">loss by Paloma subset, against DCLM-baseline</h2>
+			<p class="tv-note">
+				Each cell is the row's test loss on one subset minus DCLM-baseline's on the same subset, in nats per token.
+				Blue is lower than the baseline, red higher; the deeper, the larger the gap. The last row is DCLM-baseline's own loss.
+			</p>
+			<div class="tv-table-wrap">
+				<table class="tv-jobs lb-heat">
+					<thead>
+						<tr><th scope="col">model</th>{names.map((s) => <th scope="col">{SUBSETS[s]}</th>)}<th scope="col">mean</th></tr>
+					</thead>
+					<tbody>
+						{order.map((r) => (
+							<tr>
+								<th scope="row"><a href={runHref(token, r.key)}>{r.name}</a></th>
+								{names.map((s) => {
+									const d = r.losses![s] - dclm.losses[s];
+									return <td class={`tv-num ${heat(d)}`}>{signed(d, 2)}</td>;
+								})}
+								<td class={`tv-num ${heat(loss(r) - dclm.test_loss)}`}>{signed(loss(r) - dclm.test_loss, 2)}</td>
+							</tr>
+						))}
+						<tr class="lb-base">
+							<th scope="row">DCLM-baseline</th>
+							{names.map((s) => <td class="tv-num">{fixed(dclm.losses[s], 2)}</td>)}
+							<td class="tv-num">{fixed(dclm.test_loss, 2)}</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+		</section>
+
+		<section class="tv-section" aria-labelledby="lb-unranked-title">
+			<h2 id="lb-unranked-title">not ranked</h2>
+			<p class="tv-note">
+				Attempts that ended on a fault in the environment or the provider, or were stopped, and rows still waiting for
+				their model. Under the protocol these attempts don't count; traces are kept where one was written.
+			</p>
+			<div class="tv-table-wrap">
+				<table class="tv-jobs lb-unranked">
+					<thead>
+						<tr><th scope="col">attempt</th><th scope="col">harness</th><th scope="col">date</th><th scope="col">what happened</th><th scope="col">trace</th></tr>
+					</thead>
+					<tbody>
+						{unranked.map((r) => (
+							<tr>
+								<td>{r.name}</td>
+								<td>{r.harness}</td>
+								<td class="tv-num">{ymd(r.date)}</td>
+								<td class="lb-wrap">{r.note}</td>
+								<td>{r.trace ? <a href={runHref(token, r.key)}>{r.turns} turns</a> : <span class="tv-aside">none</span>}</td>
+							</tr>
+						))}
+						{board.pending.map((p) => (
+							<tr>
+								<td>{p.name}</td>
+								<td>{p.harness}</td>
+								<td class="tv-aside">not run</td>
+								<td class="lb-wrap">{p.note}</td>
+								<td><span class="tv-aside">none</span></td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</div>
+		</section>
+
+		<p class="tv-note lb-foot">
+			Built {board.built} from the host copies of each attempt. Ranked rows ran on pretrain_gym {packages[0]} to
+			{' '}{packages[packages.length - 1]} under the same protocol: one attempt per row, 500 turns, the final corpus trained
+			once with seed 0 on an H100, and every harness tool available except web and question tools. Probes are the agent's
+			own scorer runs on the public part of the held-out set; the final score uses the private part.
+		</p>
+	</article>
+</Base>

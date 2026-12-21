@@ -44,6 +44,20 @@ The post appears at `justin-chae.org/blog/some-slug/`; the blog index, tag pages
 
 Without the secret, the site still builds; it just has no shared drafts.
 
+## Sharing the PretrainGym leaderboard
+
+The PretrainGym leaderboard and every run's trace have a private link too, `justin-chae.org/traces/shared/<random-token>/`, kept the same way as shared drafts: the data and the token live in the private drafts repo (`drafts/pretraingym-leaderboard/`), the pages are unlisted and `noindex`, and the token is masked in the Actions logs. Anyone with the link can read it.
+
+To update it after a run lands, rebuild the leaderboard in the research repo, then export it and redeploy:
+
+```sh
+python -I drafts/pretraingym-leaderboard/export.py <research repo>/paper/pretrain_gym/trace_site/site
+npm run drafts:sync
+gh workflow run deploy.yml
+```
+
+The export prints the link. `--rotate` issues a new one (the old link stops working on the next deploy); deleting `drafts/pretraingym-leaderboard/leaderboard.json` stops sharing.
+
 ## Comments, math, and embeds
 
 **Comments:** every published post gets a comment thread from [Comentario](https://comentario.app), running on the home server behind a Cloudflare Tunnel. Readers comment with just a name (or none), or make an account; Claude Haiku approves, rejects, or holds comments from readers who aren't signed in, and anything held waits for you, with a phone notification. Setup and upkeep: [`comments-server/README.md`](../comments-server/README.md).

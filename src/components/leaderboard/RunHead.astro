@@ -1,0 +1,68 @@
+---
+// The top of each page of a shared-leaderboard run (src/lib/leaderboard.ts):
+// a way back to the leaderboard and to the other runs, who ran, the score and
+// a few stats, then tabs for the trace, probes and corpus pages.
+import { type Board, boardHref, duration, fixed, labOf, money, ordinal, ranked, runHref, STOPS, type Run, ymd } from '../../lib/leaderboard';
+
+interface Props {
+	board: Board;
+	run: Run;
+	tab: 'trace' | 'probes' | 'corpus';
+}
+
+const { board, run, tab } = Astro.props;
+const { head } = run;
+const token = board.share;
+const order = ranked(board);
+const place = order.findIndex((r) => r.key === head.key) + 1;
+const others = [...order, ...board.rows.filter((r) => !r.valid && r.trace)];
+const lab = labOf(head.model);
+const fullProbes = run.probes.filter((p) => p.tokens >= 3e8).length;
+const tabs = [
+	['trace', runHref(token, head.key)],
+	['probes', `${runHref(token, head.key)}probes/`],
+	['corpus', `${runHref(token, head.key)}corpus/`]
+] as const;
+---
+
+<header class="tv-head">
+	<nav class="trace-switch lb-switch" aria-label="Leaderboard runs">
+		<a class="ts-back" href={boardHref(token)}>← leaderboard</a>
+		<details class="lb-picker">
+			<summary>other runs</summary>
+			<ol>
+				{others.map((r) => (
+					<li>
+						<a href={runHref(token, r.key)} aria-current={r.key === head.key ? 'page' : undefined}>
+							{r.valid ? `${order.indexOf(r) + 1}. ${r.name}` : `${r.name} · ${ymd(r.date)} · not ranked`}
+						</a>
+					</li>
+				))}
+			</ol>
+		</details>
+	</nav>
+	<div class="tv-title">
+		<span class={`lb-mark c-${lab.color}`} aria-hidden="true">{lab.mark}</span>
+		<div>
+			<h1>{head.name}</h1>
+			<p class="tv-sub">
+				{head.harness}{head.harness_version && ` ${head.harness_version.split('-')[0]}`}{head.effort && <><span class="meta-sep" aria-hidden="true">&middot;</span>{head.effort} reasoning effort</>}<span class="meta-sep" aria-hidden="true">&middot;</span><code>{head.model}</code>
+			</p>
+		</div>
+	</div>
+	{head.note && <p class="draft-note lb-note"><strong>Not ranked.</strong> {head.note}</p>}
+	<dl class="tv-stats">
+		<div><dt>place</dt><dd>{place ? `${ordinal(place)} of ${order.length}` : 'not ranked'}</dd></div>
+		{head.result && <div><dt>test loss</dt><dd class="tv-big">{fixed(head.result.loss, 4)}</dd></div>}
+		{head.reward != null && <div><dt>reward</dt><dd>{fixed(head.reward, 4)}</dd></div>}
+		<div><dt>turns</dt><dd>{run.turns.length} <span class="tv-aside">of {head.max_turns} · {STOPS[head.stop] ?? head.stop}</span></dd></div>
+		<div><dt>probes</dt><dd>{run.probes.length} <span class="tv-aside">({fullProbes} full)</span></dd></div>
+		<div><dt>agent time</dt><dd>{duration(head.agent_s)}</dd></div>
+		<div><dt>model cost</dt><dd>{money(head.usage.cost)}</dd></div>
+	</dl>
+	<nav class="lb-tabs" aria-label="Run views">
+		{tabs.map(([name, href]) => (
+			<a href={href} aria-current={name === tab ? 'page' : undefined}>{name}</a>
+		))}
+	</nav>
+</header>

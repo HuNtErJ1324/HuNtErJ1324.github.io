@@ -43,12 +43,13 @@ jobs:
           ssh-key: ${{ secrets.DRAFTS_DEPLOY_KEY }}
           persist-credentials: false
       # This repo's Actions logs are public, and the build log and the
-      # artifact upload list every page: mask the share tokens in them.
+      # artifact upload list every page: mask the share tokens (shared drafts
+      # and the shared leaderboard) in them.
       - name: Mask share tokens
         if: env.HAS_DRAFTS_KEY == 'true'
         run: >-
-          node --input-type=module -e "import { sharedDrafts } from './scripts/shared-drafts.mjs';
-          for (const { token } of sharedDrafts()) console.log('::add-mask::' + token);"
+          node --input-type=module -e "import { shareTokens } from './scripts/shared-drafts.mjs';
+          for (const token of shareTokens()) console.log('::add-mask::' + token);"
       - name: Install, build, and upload site
         uses: withastro/action@v6
         with:

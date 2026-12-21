@@ -1,0 +1,101 @@
+---
+// One turn of a shared-leaderboard trace, in the trace viewer's markup
+// (traces/[post]/[run].astro): its number, when it ran, the messages it saw,
+// thinking, the agent's message, then each tool call with its arguments and
+// its output collapsed. Scorer submissions, results and cancels are marked;
+// every other call, and a turn with nothing else, is routine (hidden in
+// focus mode).
+import { agentMarkdown } from '../../lib/trace-markdown';
+import { fixed, hms, scoreKind, tokens, type Tool, toolName, type Turn } from '../../lib/leaderboard';
+import type { ChartColor } from '../../lib/charts';
+
+interface Props {
+	turn: Turn;
+	color: ChartColor;
+}
+
+const { turn, color } = Astro.props;
+const [textHtml, thinkHtml] = await Promise.all([
+	turn.text ? agentMarkdown(turn.text) : '',
+	turn.think ? agentMarkdown(turn.think) : ''
+]);
+const routine = !turn.text && !turn.think && turn.tools.every((t) => !scoreKind(t));
+
+// The argument holding a shell command or code, by tool
+const SHELL: Record<string, string> = { Bash: 'command', bash: 'command', run_command: 'CommandLine', python_repl: 'code' };
+const NOTES = ['description', 'toolSummary'];
+const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
+
+const field = (out: string, name: string) => out.match(new RegExp(`"${name}":\\s*"?([\\w.\\- ]+)`))?.[1];
+const scoreLabel = (tool: Tool, kind: 'launch' | 'result' | 'cancel') => {
+	const job = field(tool.out, 'job_id');
+	const budget = field(tool.out, 'train_tokens');
+	const size = budget ? ` · ${tokens(Number(budget))} tokens` : '';
+	if (kind === 'result') {
+		const reward = field(tool.out, 'estimated_reward');
+		return `val loss ${fixed(Number(field(tool.out, 'val_loss')), 4)}${size}${reward ? ` · estimated reward ${fixed(Number(reward), 3)}` : ''}`;
+	}
+	if (kind === 'cancel') return `cancelled job ${job ?? ''}`.trim();
+	const status = field(tool.out, 'status');
+	return job ? `submitted job ${job}${size}${status && status !== 'running' ? ` · ${status}` : ''}` : `not submitted${status ? ` · ${status}` : ''}`;
+};
+
+const calls = turn.tools.map((tool) => {
+	const args = typeof tool.args === 'string' ? { '': tool.args } : tool.args;
+	const shell = SHELL[tool.name];
+	const note = NOTES.map((k) => args[k]).find((v) => typeof v === 'string') as string | undefined;
+	const rest = Object.entries(args).filter(([k]) => !NOTES.includes(k) && k !== shell);
+	return { tool, kind: scoreKind(tool), note, command: shell ? args[shell] : undefined, rest };
+});
+---
+
+<li class={`tv-turn${routine ? ' tv-routine' : ''}`} id={`turn-${turn.n}`}>
+	<a class="tv-n" href={`#turn-${turn.n}`} aria-label={`Turn ${turn.n}`}>{turn.n}</a>
+	<div class="tv-turn-body">
+		<p class="lb-meta">
+			<span title="since the rollout started">{hms(turn.t)}</span><span class="meta-sep" aria-hidden="true">&middot;</span>{fixed(turn.model_s, 0)} s<span class="meta-sep" aria-hidden="true">&middot;</span>{tokens(turn.ctx)} context
+		</p>
+		{turn.msgs.map((m) => (
+			<details class="lb-msg tv-routine">
+				<summary>message<span class="lb-msg-first">{(m.text.split('\n').find((l) => l.trim()) ?? '').slice(0, 140)}</span></summary>
+				<pre>{m.text}</pre>
+			</details>
+		))}
+		{thinkHtml && (
+			<details class="tv-think">
+				<summary>thinking</summary>
+				<div class="tv-text tv-md" set:html={thinkHtml} />
+			</details>
+		)}
+		{textHtml && <div class={`tv-say tv-md c-${color}`} set:html={textHtml} />}
+		{calls.map(({ tool, kind, note, command, rest }) => (
+			<div class={`tv-call${kind ? ` tv-key tv-key-${kind}` : ' tv-routine'}`}>
+				<div class="tv-call-head">
+					<span class="tv-tool">{toolName(tool.name)}</span>
+					{note && <span class="lb-call-note">{note}</span>}
+				</div>
+				{command !== undefined && <pre class="lb-cmd">{show(command)}</pre>}
+				{tool.name === 'Edit' && typeof tool.args === 'object' ? (
+					<div class="lb-edit">
+						<code class="tv-args">{show(tool.args.file_path)}</code>
+						<pre class="lb-del">{show(tool.args.old_string)}</pre>
+						<pre class="lb-add">{show(tool.args.new_string)}</pre>
+					</div>
+				) : (
+					rest.length > 0 && <code class="tv-args">{rest.map(([k, v]) => (k ? `${k}: ${show(v)}` : show(v))).join('\n')}</code>
+				)}
+				{kind && <p class="tv-score">{scoreLabel(tool, kind)}</p>}
+				{tool.missing ? (
+					<p class="tv-noout">no result recorded</p>
+				) : tool.out ? (
+					<details class="tv-out">
+						<summary>output <span class="tv-len">{(tool.out_len ?? tool.out.length).toLocaleString('en-US')} chars{tool.out_len && ', trimmed'}</span></summary>
+						<pre>{tool.out}</pre>
+					</details>
+				) : (
+					<p class="tv-noout">empty output</p>
+				)}
+			</div>
+		))}
+	</div>
+</li>

@@ -1775,22 +1775,35 @@ document.addEventListener('DOMContentLoaded', () => {
             };
             modeButtons.forEach((button) => button.addEventListener('click', () => setMode(button.dataset.tvMode)));
 
-            const showEntry = (entry) => {
+            // `behavior: 'instant'` on arrival: a smooth scroll down a long page is slow
+            const showEntry = (entry, behavior = 'auto') => {
                 if (!entry || !traceLog.contains(entry)) return false;
+                // A turn inside a folded run of status polls (shared leaderboard)
+                for (let fold = entry.parentElement.closest('details'); fold; fold = fold.parentElement.closest('details')) {
+                    fold.open = true;
+                }
                 if (entry.offsetParent === null) setMode('full');
-                entry.scrollIntoView({ block: 'start' });
+                entry.scrollIntoView({ block: 'start', behavior });
                 return true;
             };
 
+            // A paged trace (shared leaderboard) lists each page's first turn,
+            // so a turn on another page opens that page
             const jumpForm = traceBar.querySelector('.tv-jump');
             const jumpInput = jumpForm && jumpForm.querySelector('input');
             if (jumpForm && jumpInput) {
+                const pageStarts = (jumpForm.dataset.pageStarts || '').split(',').filter(Boolean).map(Number);
                 jumpForm.addEventListener('submit', (event) => {
                     event.preventDefault();
-                    const id = `turn-${parseInt(jumpInput.value, 10)}`;
+                    const turn = parseInt(jumpInput.value, 10);
+                    const id = `turn-${turn}`;
+                    const inRange = turn >= Number(jumpInput.min) && turn <= Number(jumpInput.max);
                     if (showEntry(document.getElementById(id))) {
                         history.replaceState(null, '', `#${id}`);
                         jumpInput.setCustomValidity('');
+                    } else if (pageStarts.length > 0 && inRange) {
+                        const page = pageStarts.filter((start) => start <= turn).length;
+                        location.href = `${jumpForm.dataset.pageBase}${page > 1 ? `${page}/` : ''}#${id}`;
                     } else {
                         jumpInput.setCustomValidity(`Pick a turn from ${jumpInput.min} to ${jumpInput.max}`);
                         jumpInput.reportValidity();
@@ -1799,12 +1812,43 @@ document.addEventListener('DOMContentLoaded', () => {
                 jumpInput.addEventListener('input', () => jumpInput.setCustomValidity(''));
             }
 
-            const showHash = () => {
-                if (location.hash.length > 1) showEntry(document.getElementById(decodeURIComponent(location.hash.slice(1))));
+            const showHash = (behavior) => {
+                if (location.hash.length > 1) showEntry(document.getElementById(decodeURIComponent(location.hash.slice(1))), behavior);
             };
-            window.addEventListener('hashchange', showHash);
-            showHash();
+            window.addEventListener('hashchange', () => showHash());
+            showHash('instant');
         }
+
+        // 15. Sortable tables (the shared leaderboard): each th[data-sort]
+        // becomes a button that sorts the rows by that column (a cell's
+        // data-v, else its text), then flips the direction on a second press
+        document.querySelectorAll('table[data-sortable]').forEach((table) => {
+            const body = table.tBodies[0];
+            const heads = [...table.querySelectorAll('th[data-sort]')];
+            heads.forEach((th) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.append(...th.childNodes);
+                th.append(button);
+                button.addEventListener('click', () => {
+                    const ascending = th.getAttribute('aria-sort') !== 'ascending';
+                    const value = (row) => {
+                        const cell = row.cells[th.cellIndex];
+                        const raw = cell.dataset.v ?? cell.textContent.trim();
+                        if (th.dataset.sort === 'text') return raw.toLowerCase();
+                        return raw === '' ? Infinity : Number(raw);
+                    };
+                    const rows = [...body.rows].sort((a, b) => {
+                        const [x, y] = [value(a), value(b)];
+                        const order = x < y ? -1 : x > y ? 1 : 0;
+                        return ascending ? order : -order;
+                    });
+                    heads.forEach((other) => other.removeAttribute('aria-sort'));
+                    th.setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
+                    body.append(...rows);
+                });
+            });
+        });
     } catch (error) {
         console.error('Error initializing site scripts:', error);
     }
