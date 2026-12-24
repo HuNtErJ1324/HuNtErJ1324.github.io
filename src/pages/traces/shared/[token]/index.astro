@@ -138,7 +138,7 @@ const packages = [...new Set(order.map((r) => r.package))].sort();
 					<thead>
 						<tr>
 							<th scope="col" data-sort="num">#</th>
-							<th scope="col" data-sort="text">model</th>
+							<th scope="col" class="lb-model" data-sort="text">model</th>
 							<th scope="col" data-sort="text">harness</th>
 							<th scope="col" data-sort="num" aria-sort="ascending">test loss</th>
 							<th scope="col" data-sort="num">reward</th>
@@ -159,7 +159,7 @@ const packages = [...new Set(order.map((r) => r.package))].sort();
 							return (
 								<tr>
 									<td data-v={i + 1}>{i + 1}</td>
-									<td><a href={runHref(token, r.key)}>{r.name}</a></td>
+									<td class="lb-model"><a href={runHref(token, r.key)}>{r.name}</a></td>
 									<td>{r.harness} <span class="tv-aside">{r.harness_version?.split('-')[0]}</span></td>
 									<td class="tv-num" data-v={r.test_loss}><strong>{fixed(r.test_loss, 4)}</strong></td>
 									<td class="tv-num" data-v={r.reward}>{fixed(r.reward, 4)}</td>
@@ -189,12 +189,12 @@ const packages = [...new Set(order.map((r) => r.package))].sort();
 			<div class="tv-table-wrap">
 				<table class="tv-jobs lb-heat">
 					<thead>
-						<tr><th scope="col">model</th>{names.map((s) => <th scope="col">{SUBSETS[s]}</th>)}<th scope="col">mean</th></tr>
+						<tr><th scope="col" class="lb-model">model</th>{names.map((s) => <th scope="col">{SUBSETS[s]}</th>)}<th scope="col">mean</th></tr>
 					</thead>
 					<tbody>
 						{order.map((r) => (
 							<tr>
-								<th scope="row"><a href={runHref(token, r.key)}>{r.name}</a></th>
+								<th scope="row" class="lb-model"><a href={runHref(token, r.key)}>{r.name}</a></th>
 								{names.map((s) => {
 									const d = r.losses![s] - dclm.losses[s];
 									return <td class={`tv-num ${heat(d)}`}>{signed(d, 2)}</td>;
@@ -203,7 +203,7 @@ const packages = [...new Set(order.map((r) => r.package))].sort();
 							</tr>
 						))}
 						<tr class="lb-base">
-							<th scope="row">DCLM-baseline</th>
+							<th scope="row" class="lb-model">DCLM-baseline</th>
 							{names.map((s) => <td class="tv-num">{fixed(dclm.losses[s], 2)}</td>)}
 							<td class="tv-num">{fixed(dclm.test_loss, 2)}</td>
 						</tr>

@@ -1,14 +1,14 @@
-// Hands remark-math's nodes to the self-hosted MathJax bundle (loaded by
-// Post.astro). With singleDollarTextMath off, remark-math reads $$…$$ the way
-// kramdown did on the Jekyll site: inside a sentence it is inline math; a
-// fenced $$ block, or a paragraph holding nothing but one $$…$$, is display
-// math. The TeX is emitted as plain text between MathJax's \(…\) / \[…\]
-// delimiters, so markdown no longer eats backslash escapes (\{ \; \\) or
-// reads _…_ / *…* inside it as emphasis.
+// Hands remark-math's nodes to MathJax, which typesets the finished page at
+// build time (src/lib/math.ts). With singleDollarTextMath off, remark-math
+// reads $$…$$ the way kramdown did on the Jekyll site: inside a sentence it is
+// inline math; a fenced $$ block, or a paragraph holding nothing but one
+// $$…$$, is display math. The TeX is emitted as plain text between MathJax's
+// \(…\) / \[…\] delimiters, so markdown no longer eats backslash escapes
+// (\{ \; \\) or reads _…_ / *…* inside it as emphasis.
 //
 // Posts that contain math get remarkPluginFrontmatter.hasMath, so only those
-// pages download MathJax. In .mdx that includes <Tex> (src/components/blog/
-// Tex.astro), which emits the same \(…\) / \[…\] text for MathJax.
+// pages are typeset and carry MathJax's stylesheet. In .mdx that includes <Tex>
+// (src/components/blog/Tex.astro), which emits the same \(…\) / \[…\] text.
 const inline = (value) => ({
 	hName: 'span',
 	hProperties: { className: ['math', 'math-inline'] },

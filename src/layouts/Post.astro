@@ -1,8 +1,8 @@
 ---
 // Post layout — ported from the Jekyll post layout, plus the related-posts
 // aside the general post anatomy calls for and comments (self-hosted
-// Comentario, src/lib/comments.ts). MathJax loads only on posts that
-// contain math (hasMath, set by remark-mathjax). `shared`
+// Comentario, src/lib/comments.ts). Posts that contain math (hasMath, set by
+// remark-mathjax) have it typeset by Base.astro. `shared`
 // renders a draft at its /drafts/<token>/ link: noindex, no canonical URL.
 // A post with at least three h2/h3 headings gets a table of contents in the
 // left gutter on wide screens (script.js §13 marks the section being read),
@@ -29,8 +29,14 @@ interface Props {
 }
 
 const { post, hasMath, previous, next, related, headings = [], shared = false } = Astro.props;
+// Astro writes every { in a .md heading's text as ${, which breaks a formula in
+// the contents list; a ${ outside a formula may be the author's own (code)
+const headingText = (text: string) =>
+	post.filePath?.endsWith('.md') ? text.replace(/\\\([^]*?\\\)/g, (tex) => tex.replaceAll('${', '{')) : text;
 // Sections and subsections only; remark-gfm's "Footnotes" heading isn't one
-const toc = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug !== 'footnote-label');
+const toc = headings
+	.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug !== 'footnote-label')
+	.map((h) => ({ ...h, text: headingText(h.text) }));
 const { date, title, description } = post.data;
 const dateIso = date.toISOString();
 const draft = isDraft(post);
@@ -61,6 +67,7 @@ const jsonLd = shared
 	statuslinePath="~/blog"
 	csp="post"
 	comments={showComments}
+	math={hasMath}
 	ogType="article"
 	ogImage={post.data.image}
 	ogImageAlt={post.data.image ? title : undefined}
@@ -69,13 +76,6 @@ const jsonLd = shared
 >
 	<Fragment slot="head">
 		{jsonLd && <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
-		{hasMath && (
-			<>
-				{/* Math rendering: self-hosted MathJax 3 (SVG), config first, then the bundle */}
-				<script is:inline src="/assets/mathjax-config.js"></script>
-				<script is:inline src="/assets/mathjax/tex-svg.js" id="MathJax-script" async></script>
-			</>
-		)}
 	</Fragment>
 	<header class="banner page-banner">
 		<p class="boot-line" aria-hidden="true">justin@uw:~/blog$ cat {fileName}</p>

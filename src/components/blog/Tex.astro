@@ -3,7 +3,7 @@
 // braces can't be written inline there; pass the TeX as a string instead:
 //   <Tex tex="p" />                        → inline  \( p \)
 //   <Tex block tex={String.raw`\frac{a}{b}`} />  → display \[ … \]
-// The self-hosted MathJax (loaded by Post.astro) typesets the delimiters.
+// MathJax typesets the delimiters at build time (src/lib/math.ts).
 interface Props {
 	tex: string;
 	block?: boolean;

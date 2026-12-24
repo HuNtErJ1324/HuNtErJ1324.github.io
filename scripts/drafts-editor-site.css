@@ -11,28 +11,61 @@
 	font-display: swap;
 }
 
+/* Each CommitMono weight is two files, so a page fetches only what it shows:
+   core has Latin, punctuation and four arrows; extra the other arrows, box
+   drawing, shapes and Powerline symbols */
 @font-face {
 	font-family: 'CommitMono Nerd Font';
-	src: url('/assets/fonts/CommitMonoNF-Regular.woff2') format('woff2');
+	src: url('/assets/fonts/CommitMonoNF-Regular-core.woff2') format('woff2');
 	font-weight: 400;
 	font-style: normal;
 	font-display: swap;
+	unicode-range: U+0020-206F, U+2190-2193;
 }
 
 @font-face {
 	font-family: 'CommitMono Nerd Font';
-	src: url('/assets/fonts/CommitMonoNF-Bold.woff2') format('woff2');
+	src: url('/assets/fonts/CommitMonoNF-Regular-extra.woff2') format('woff2');
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+	unicode-range: U+2194-21FF, U+2500-25FF, U+E0A0-E0D7;
+}
+
+@font-face {
+	font-family: 'CommitMono Nerd Font';
+	src: url('/assets/fonts/CommitMonoNF-Bold-core.woff2') format('woff2');
 	font-weight: 700;
 	font-style: normal;
 	font-display: swap;
+	unicode-range: U+0020-206F, U+2190-2193;
 }
 
 @font-face {
 	font-family: 'CommitMono Nerd Font';
-	src: url('/assets/fonts/CommitMonoNF-Italic.woff2') format('woff2');
+	src: url('/assets/fonts/CommitMonoNF-Bold-extra.woff2') format('woff2');
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+	unicode-range: U+2194-21FF, U+2500-25FF, U+E0A0-E0D7;
+}
+
+@font-face {
+	font-family: 'CommitMono Nerd Font';
+	src: url('/assets/fonts/CommitMonoNF-Italic-core.woff2') format('woff2');
 	font-weight: 400;
 	font-style: italic;
 	font-display: swap;
+	unicode-range: U+0020-206F, U+2190-2193;
+}
+
+@font-face {
+	font-family: 'CommitMono Nerd Font';
+	src: url('/assets/fonts/CommitMonoNF-Italic-extra.woff2') format('woff2');
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+	unicode-range: U+2194-21FF, U+2500-25FF, U+E0A0-E0D7;
 }
 
 :root {

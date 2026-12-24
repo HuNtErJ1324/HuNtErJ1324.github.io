@@ -62,6 +62,6 @@ The export prints the link. `--rotate` issues a new one (the old link stops work
 
 **Comments:** every published post gets a comment thread from [Comentario](https://comentario.app), running on the home server behind a Cloudflare Tunnel. Readers comment with just a name (or none), or make an account; Claude Haiku approves, rejects, or holds comments from readers who aren't signed in, and anything held waits for you, with a phone notification. Setup and upkeep: [`comments-server/README.md`](../comments-server/README.md).
 
-**Math:** wrap LaTeX in `$$…$$` (used for both inline and display). It renders with self-hosted MathJax — for example `$$E = mc^2$$` inline, or a `$$…$$` block on its own line for centered display math. Write plain LaTeX: escapes such as `\;`, `\{`, and `\\` work as-is. MathJax only loads on posts that contain math.
+**Math:** wrap LaTeX in `$$…$$` (used for both inline and display). MathJax typesets it when the site builds — for example `$$E = mc^2$$` inline, or a `$$…$$` block on its own line for centered display math. Write plain LaTeX: escapes such as `\;`, `\{`, and `\\` work as-is. A mistake in a formula stops the build with the page and the error; the editor's preview shows it in place. In a draft shared by link it doesn't stop the build: the page goes live with the error shown in place, so look at the page before you send the link.
 
 **Embeds:** an `x.com/<user>/status/<id>` link on a line of its own becomes a click-to-load X post (links inside a sentence stay links).

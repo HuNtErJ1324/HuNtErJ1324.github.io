@@ -1,6 +1,6 @@
 ---
 // Shared chrome for every page (originally ported from the Jekyll default layout).
-// CSP note: 'post' pages allow style-src 'unsafe-inline' (MathJax SVG styles
+// CSP note: 'post' pages allow style-src 'unsafe-inline' (MathJax's styles
 // and Shiki's inline token colors); posts with comments also allow the comment
 // server (src/lib/comments.ts) for its script, comentario.css, avatars, API
 // calls, and live-update WebSocket, plus data: images (the widget's CSS icons).
@@ -8,6 +8,7 @@
 // violation for every @font-face in comentario.css when the origin is missing.
 // Every other page stays strict.
 import { comments as commentServer } from '../lib/comments';
+import { mathStyles, typesetMath } from '../lib/math';
 import { assetVersion } from '../lib/site';
 
 interface Props {
@@ -19,6 +20,8 @@ interface Props {
 	statuslinePath?: string;
 	csp?: 'strict' | 'post';
 	comments?: boolean;
+	// Typeset the TeX in the page's content (src/lib/math.ts)
+	math?: boolean;
 	ogType?: 'website' | 'article';
 	// A page's own preview image. Without one, pages share the site card and
 	// articles fall back to the profile photo as a small card
@@ -37,6 +40,7 @@ const {
 	statuslinePath = '~/portfolio',
 	csp = 'strict',
 	comments = false,
+	math = false,
 	ogType = 'website',
 	ogImage: ownImage,
 	ogImageAlt: ownImageAlt,
@@ -63,6 +67,8 @@ const cspContent =
 	csp === 'post'
 		? `default-src 'self'; script-src 'self'${commentsSrc}; style-src 'self' 'unsafe-inline'${commentsSrc}; font-src 'self'${commentsSrc}; img-src 'self' https://img.youtube.com${commentsImg}; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://platform.twitter.com https://twitter.com https://x.com; connect-src 'self'${commentsConnect}; object-src 'none'; base-uri 'self'; form-action 'self'`
 		: "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://img.youtube.com; frame-src https://www.youtube-nocookie.com https://www.youtube.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
+
+const content = math && typesetMath(await Astro.slots.render('default'), Astro.url.pathname);
 
 const absolute = (path: string) => new URL(path, Astro.site).href;
 const year = new Date().getFullYear();
@@ -109,6 +115,7 @@ const linkCurrent = (key: NavKey) => (activeNavLink === key ? ('page' as const) 
 	<link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
 	<link rel="shortcut icon" href="/assets/favicon.ico">
 
+	{math && <style is:inline set:html={mathStyles} />}
 	<slot name="head" />
 </head>
 
@@ -121,7 +128,7 @@ const linkCurrent = (key: NavKey) => (activeNavLink === key ? ('page' as const) 
 		<a href="/tools/" class={linkClass('tools')} aria-current={linkCurrent('tools')}>Tools</a>
 	</nav>
 	<main id="main">
-		<slot />
+		{content ? <Fragment set:html={content} /> : <slot />}
 	</main>
 	<footer class="statusline">
 		<span class="statusline-mode" aria-hidden="true">NORMAL</span>

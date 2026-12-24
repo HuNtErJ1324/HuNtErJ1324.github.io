@@ -40,13 +40,24 @@ document.addEventListener('DOMContentLoaded', () => {
             const bootText = bootLine.textContent.trim();
             let charIndex = 0;
 
-            bootLine.textContent = '';
+            // The part not typed yet stays in place, invisible, so the line
+            // keeps its full height (two rows on phones) and nothing below moves
+            const typed = document.createTextNode('');
+            const untyped = document.createElement('span');
+            untyped.className = 'boot-untyped';
+            untyped.textContent = bootText;
+            bootLine.classList.add('is-typing');
+            bootLine.replaceChildren(typed, untyped);
 
             const typeNextChar = () => {
-                if (charIndex <= bootText.length) {
-                    bootLine.textContent = bootText.slice(0, charIndex);
+                if (charIndex < bootText.length) {
+                    typed.data = bootText.slice(0, charIndex);
+                    untyped.textContent = bootText.slice(charIndex);
                     charIndex += 1;
                     setTimeout(typeNextChar, 36);
+                } else {
+                    bootLine.textContent = bootText;
+                    bootLine.classList.remove('is-typing');
                 }
             };
 
@@ -370,7 +381,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const currentPageIndex = () => {
             const path = window.location.pathname;
             if (path.startsWith('/tools')) return 3;
-            if (path.startsWith('/blog')) return 2;
+            // Trace pages and shared drafts belong to the blog, as in the nav
+            if (/^\/(blog|traces|drafts)\//.test(path)) return 2;
             if (path.startsWith('/music')) return 1;
             if (path === '/' || path === '/index.html') return 0;
             return -1;
@@ -399,23 +411,42 @@ document.addEventListener('DOMContentLoaded', () => {
                 ['{h} / {l}', 'previous / next page'],
                 ['{/} · {n} / {N}', 'search · next / prev hit'],
                 ['{:}', 'command mode'],
-                ['{:}{email}', 'copy email address'],
                 ['{?}', 'toggle this help'],
                 ['{Esc}', 'close']
             ];
+            const commands = [
+                [SECTION_IDS, 'go to a section'],
+                [['home', 'music', 'blog', 'tools'], 'open a page'],
+                [['cv', 'linkedin', 'scholar', 'github', 'x'], 'open in a new tab'],
+                [['email'], 'copy email address'],
+                [['top', 'bottom'], 'scroll'],
+                [['ls', 'noh'], 'list sections, clear search']
+            ];
+            if (jumpToTurn) commands.push([['<n>'], 'go to turn n']);
 
             const panel = document.createElement('div');
             panel.className = 'key-help-panel';
             panel.setAttribute('tabindex', '-1');
 
-            const title = document.createElement('p');
-            title.className = 'key-help-title';
-            title.textContent = 'help keys.txt';
-            panel.appendChild(title);
+            const addTitle = (text) => {
+                const title = document.createElement('p');
+                title.className = 'key-help-title';
+                title.textContent = text;
+                panel.appendChild(title);
+            };
 
-            rows.forEach(([keys, desc]) => {
+            const addRow = (keysCell, desc) => {
                 const row = document.createElement('div');
                 row.className = 'key-row';
+                const descCell = document.createElement('span');
+                descCell.className = 'key-desc';
+                descCell.textContent = desc;
+                row.append(keysCell, descCell);
+                panel.appendChild(row);
+            };
+
+            addTitle('help keys.txt');
+            rows.forEach(([keys, desc]) => {
                 const keysCell = document.createElement('span');
                 keysCell.className = 'keys';
                 keys.split(/(\{[^}]+\})/).filter(Boolean).forEach((part) => {
@@ -427,11 +458,15 @@ document.addEventListener('DOMContentLoaded', () => {
                         keysCell.appendChild(document.createTextNode(part));
                     }
                 });
-                const descCell = document.createElement('span');
-                descCell.className = 'key-desc';
-                descCell.textContent = desc;
-                row.append(keysCell, descCell);
-                panel.appendChild(row);
+                addRow(keysCell, desc);
+            });
+
+            addTitle('help commands.txt');
+            commands.forEach(([names, desc]) => {
+                const namesCell = document.createElement('span');
+                namesCell.className = 'key-cmds';
+                namesCell.textContent = names.map((name) => `:${name}`).join(' ');
+                addRow(namesCell, desc);
             });
 
             overlay.appendChild(panel);
@@ -473,6 +508,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 return;
             }
+
+            // :ls's list stays up until the next key
+            hideCommandList();
 
             switch (e.key) {
                 case 'j':
@@ -561,6 +599,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const SECTION_IDS = ['about', 'education', 'papers', 'projects', 'achievements', 'service'];
 
         let cmdline = null;
+        let commandList = null;
+        let listIndex = -1;
         let cmdlinePrompt = null;
         let cmdlineInput = null;
         let cmdlineMode = 'cmd';
@@ -568,11 +608,20 @@ document.addEventListener('DOMContentLoaded', () => {
         let historyIndex = 0;
         let liveRegion = null;
 
-        // Search state (vim /, n, N, :noh)
-        let searchMarks = [];
+        // Search state (vim /, n, N, :noh). Each hit is the list of <mark>s that
+        // cover it: usually one, more where the text crosses a link or other tag
+        let searchHits = [];
         let searchCurrent = -1;
         let lastPattern = '';
-        const SEARCH_SKIP_SELECTOR = 'nav, .statusline, .cmdline, .key-help, script, style, template, noscript, button, svg, mjx-container, .visually-hidden';
+        // Skips chrome, text nobody sees, and text an animation is rewriting
+        // (§1, §12), which would wipe the marks
+        const SEARCH_SKIP_SELECTOR = 'nav, .statusline, .cmdline-dock, .key-help, script, style, template, noscript, button, svg, mjx-container, .visually-hidden, .sr-only, .is-typing, .sp-playing [data-type], .sp-time';
+        // Tags whose text runs on with the text around them. A hit can cross
+        // these, but never any other element
+        const INLINE_SELECTOR = 'a, abbr, b, bdi, br, cite, code, del, em, i, ins, kbd, mark, q, s, small, span, strong, sub, sup, time, u, var, wbr';
+        // The trace viewer (§14) sets these two on its pages
+        let showEveryStep = null;
+        let jumpToTurn = null;
 
         const baseMode = () => (helpIsOpen() ? 'HELP' : 'NORMAL');
 
@@ -652,7 +701,11 @@ document.addEventListener('DOMContentLoaded', () => {
             projects: () => goToSection('projects'),
             achievements: () => goToSection('achievements'),
             service: () => goToSection('service'),
-            ls: () => SECTION_IDS.join('  '),
+            ls: () => {
+                showCommandList(SECTION_IDS);
+                announce(SECTION_IDS.join('  '));
+                return null;
+            },
             home: () => {
                 window.location.href = '/';
                 return 'opening ~ ...';
@@ -736,33 +789,84 @@ document.addEventListener('DOMContentLoaded', () => {
             if (handler) {
                 const result = handler();
                 if (result) flashStatus(result, /^E\d+/.test(result));
+            } else if (jumpToTurn && /^\d+$/.test(name)) {
+                // Vim's :<line>; on a trace page the lines are turns
+                if (!jumpToTurn(Number(name))) flashStatus(`E16: no such turn: ${name}`, true);
             } else {
                 flashStatus(`E492: not an editor command: ${name}`, true);
             }
         };
 
-        const completeCommand = () => {
-            const value = cmdlineInput.value.trim().replace(/^:+/, '').toLowerCase();
-            const names = Object.keys(COMMANDS).filter((name) => /^[a-z]+$/.test(name));
-            const matches = value ? names.filter((name) => name.startsWith(value)) : names;
-            if (matches.length === 1) {
-                cmdlineInput.value = matches[0];
-                return;
-            }
-            if (matches.length > 1) {
-                // Fill the shared prefix, then list the candidates in the statusline
-                let prefix = matches[0];
-                for (const candidate of matches.slice(1)) {
-                    while (!candidate.startsWith(prefix)) {
-                        prefix = prefix.slice(0, -1);
-                    }
-                }
+        // The list above the command line: Tab's candidates, or :ls's sections.
+        // `current` is the entry Tab is on
+        const showCommandList = (names, current = -1) => {
+            listIndex = current;
+            commandList.replaceChildren(...names.map((name, i) => {
+                const item = document.createElement('span');
+                item.className = 'cmdline-item';
+                item.classList.toggle('current', i === current);
+                item.textContent = name;
+                return item;
+            }));
+            commandList.hidden = false;
+        };
+
+        function hideCommandList() {
+            if (commandList) commandList.hidden = true;
+        }
+
+        const typedCommand = () => cmdlineInput.value.trim().replace(/^:+/, '').toLowerCase();
+
+        const matchingCommands = () => Object.keys(COMMANDS)
+            .filter((name) => /^[a-z]+$/.test(name) && name.startsWith(typedCommand()));
+
+        // Tab fills in what the candidates share and lists them; once there is
+        // nothing left to fill in, it steps through the list (Shift+Tab: back)
+        const completeCommand = (step) => {
+            const listed = commandList.hidden ? [] : [...commandList.children].map((item) => item.textContent);
+            const matches = matchingCommands();
+            let prefix = matches[0] || '';
+            matches.forEach((candidate) => {
+                while (!candidate.startsWith(prefix)) prefix = prefix.slice(0, -1);
+            });
+
+            if (listed.length > 1 && (listIndex >= 0 || prefix === typedCommand())) {
+                const next = listIndex < 0 && step < 0 ? listed.length - 1 : (listIndex + step + listed.length) % listed.length;
+                showCommandList(listed, next);
+                cmdlineInput.value = listed[next];
+                announce(listed[next]);
+            } else if (matches.length === 1) {
                 cmdlineInput.value = prefix;
-                flashStatus(matches.join('  '), false);
+                hideCommandList();
+            } else if (matches.length > 1) {
+                cmdlineInput.value = prefix;
+                showCommandList(matches);
+                announce(matches.join('  '));
             }
         };
 
+        // Typing narrows a list that is already up
+        const updateCommandList = () => {
+            if (!commandList.hidden) showCommandList(matchingCommands());
+        };
+
         const buildCommandLine = () => {
+            const dock = document.createElement('div');
+            dock.className = 'cmdline-dock';
+
+            // Hidden from screen readers, which get it from the live region
+            commandList = document.createElement('div');
+            commandList.className = 'cmdline-list';
+            commandList.setAttribute('aria-hidden', 'true');
+            commandList.hidden = true;
+            // A click on a name runs it
+            commandList.addEventListener('click', (e) => {
+                if (!e.target.matches('.cmdline-item')) return;
+                closeCommandLine();
+                hideCommandList();
+                runCommand(e.target.textContent);
+            });
+
             cmdline = document.createElement('div');
             cmdline.className = 'cmdline';
             cmdline.hidden = true;
@@ -786,12 +890,17 @@ document.addEventListener('DOMContentLoaded', () => {
             hint.textContent = 'tab complete · esc';
 
             cmdline.append(cmdlinePrompt, cmdlineInput, hint);
-            // Clicks on the bar's prompt/hint keep focus in the input
-            cmdline.addEventListener('mousedown', (e) => {
+            dock.append(commandList, cmdline);
+            // Clicks on the bar's prompt/hint and on the list keep focus in the input
+            dock.addEventListener('mousedown', (e) => {
                 if (e.target !== cmdlineInput) {
                     e.preventDefault();
                     cmdlineInput.focus();
                 }
+            });
+            // :ls's list, up with no command line under it
+            document.addEventListener('mousedown', (e) => {
+                if (cmdline.hidden && !dock.contains(e.target)) hideCommandList();
             });
             // Clicking elsewhere on the page leaves command mode (switching
             // windows does not)
@@ -818,6 +927,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (historyIndex > 0) {
                         historyIndex -= 1;
                         cmdlineInput.value = commandHistory[historyIndex] || '';
+                        updateCommandList();
                     }
                 } else if (e.key === 'ArrowDown' && cmdlineMode === 'cmd') {
                     e.preventDefault();
@@ -828,12 +938,14 @@ document.addEventListener('DOMContentLoaded', () => {
                         historyIndex = commandHistory.length;
                         cmdlineInput.value = '';
                     }
+                    updateCommandList();
                 } else if (e.key === 'Tab' && cmdlineMode === 'cmd') {
                     e.preventDefault();
-                    completeCommand();
+                    completeCommand(e.shiftKey ? -1 : 1);
                 }
             });
-            document.body.appendChild(cmdline);
+            cmdlineInput.addEventListener('input', updateCommandList);
+            document.body.appendChild(dock);
         };
 
         function openCommandLine(mode = 'cmd') {
@@ -854,6 +966,7 @@ document.addEventListener('DOMContentLoaded', () => {
         function closeCommandLine() {
             if (!cmdline || cmdline.hidden) return;
             cmdline.hidden = true;
+            hideCommandList();
             // Hand focus back now: browsers only move it off a hidden element on
             // the next frame, and keys pressed before then would be swallowed
             if (document.activeElement === cmdlineInput) cmdlineInput.blur();
@@ -861,83 +974,164 @@ document.addEventListener('DOMContentLoaded', () => {
             if (modeBlock) modeBlock.textContent = baseMode();
         }
 
-        // 7. Vim-style search (/) — case-insensitive substring search over the
-        //    page text. Matches are wrapped in <mark class="search-hit"> (no
-        //    inline styles — CSP), n/N cycle through them (:noh clears).
+        // 7. Vim-style search (/) — case-insensitive search over the page text as
+        //    it reads: a phrase matches across links, other inline tags and the
+        //    source's line breaks. Matches are wrapped in <mark class="search-hit">
+        //    (no inline styles — CSP), n/N cycle through them (:noh clears).
         const clearSearch = () => {
-            searchMarks.forEach((markNode) => {
-                const parent = markNode.parentNode;
-                if (!parent) return;
-                parent.replaceChild(document.createTextNode(markNode.textContent), markNode);
-                parent.normalize();
+            const parents = new Set();
+            searchHits.flat().forEach((markNode) => {
+                if (!markNode.parentNode) return;
+                parents.add(markNode.parentNode);
+                markNode.replaceWith(...markNode.childNodes);
             });
-            searchMarks = [];
+            parents.forEach((parent) => parent.normalize());
+            searchHits = [];
             searchCurrent = -1;
+        };
+
+        // A post's terminal figure pushes old lines off its top for good; the
+        // first 24px inside it are the ones fading out
+        const isPushedOff = (el) => {
+            const log = el.closest('.th-body');
+            return Boolean(log) && el.getBoundingClientRect().top <= log.getBoundingClientRect().top + 24;
+        };
+
+        const isVisible = (el) => (!el.checkVisibility || el.checkVisibility()) && !isPushedOff(el);
+
+        // Opens every folded <details> around an element
+        const openFolds = (el) => {
+            for (let fold = el.parentElement.closest('details'); fold; fold = fold.parentElement.closest('details')) {
+                fold.open = true;
+            }
         };
 
         const performSearch = (pattern) => {
             clearSearch();
             const scope = document.querySelector('main');
             if (!scope) return;
-            const needle = pattern.toLowerCase();
-            const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, {
-                acceptNode(node) {
-                    if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
-                    const parent = node.parentElement;
-                    if (!parent || parent.closest(SEARCH_SKIP_SELECTOR)) return NodeFilter.FILTER_REJECT;
-                    return NodeFilter.FILTER_ACCEPT;
-                }
-            });
+            const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            // Any run of whitespace reads as one space, except in <pre>
+            const inText = new RegExp(escaped.replace(/\s+/g, '\\s+'), 'gi');
+            const inPre = new RegExp(escaped, 'gi');
 
-            const textNodes = [];
+            // Whether text in an element is on show, or would be once revealHit
+            // opens the folds around it and leaves the trace viewer's focus mode
+            const reachable = new Map();
+            const isReachable = (el) => {
+                if (!reachable.has(el)) {
+                    let shows = isVisible(el);
+                    if (!shows) {
+                        const cover = el.matches('.tv-log.is-focus .tv-routine')
+                            ? el.parentElement
+                            : el.parentElement.closest('details:not([open]), .tv-log.is-focus .tv-routine');
+                        shows = cover !== null && isReachable(cover);
+                    }
+                    reachable.set(el, shows);
+                }
+                return reachable.get(el);
+            };
+
+            // Text nodes that read as one piece: same block, nothing but inline
+            // tags between them. <br> counts as a space
+            const runs = [];
+            let run = null;
+            const walker = document.createTreeWalker(scope, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+                acceptNode: (node) => (node.nodeType === Node.ELEMENT_NODE && node.matches(SEARCH_SKIP_SELECTOR)
+                    ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+            });
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-                textNodes.push(node);
+                if (node.nodeType === Node.ELEMENT_NODE) {
+                    if (!node.matches(INLINE_SELECTOR)) run = null;
+                    else if (node.tagName === 'BR' && run) run.text += '\n';
+                    continue;
+                }
+                const block = node.parentElement.closest(`:not(${INLINE_SELECTOR})`);
+                if (run && run.block !== block) run = null;
+                if (!run && !node.data.trim()) continue;
+                if (!isReachable(node.parentElement)) continue;
+                if (!run) {
+                    run = { block, text: '', parts: [] };
+                    runs.push(run);
+                }
+                run.parts.push({ node, start: run.text.length, cuts: [] });
+                run.text += node.data;
             }
 
-            textNodes.forEach((node) => {
-                const text = node.nodeValue;
-                const lower = text.toLowerCase();
-                const fragment = document.createDocumentFragment();
-                let cursor = 0;
-                let found = lower.indexOf(needle);
-                let nodeHadMatch = false;
-                while (found !== -1) {
-                    nodeHadMatch = true;
-                    if (found > cursor) {
-                        fragment.appendChild(document.createTextNode(text.slice(cursor, found)));
+            runs.forEach(({ block, text, parts }) => {
+                let first = 0;
+                for (const match of text.matchAll(block.closest('pre') ? inPre : inText)) {
+                    const start = match.index;
+                    const end = start + match[0].length;
+                    const hit = [];
+                    searchHits.push(hit);
+                    while (parts[first].start + parts[first].node.length <= start) first += 1;
+                    for (let i = first; i < parts.length && parts[i].start < end; i += 1) {
+                        const part = parts[i];
+                        // The blank text between two tags isn't always drawn, and
+                        // marked it would become an item of a flex row
+                        if (!part.node.data.trim()) continue;
+                        part.cuts.push({
+                            from: Math.max(0, start - part.start),
+                            to: Math.min(part.node.length, end - part.start),
+                            hit
+                        });
                     }
-                    const markNode = document.createElement('mark');
-                    markNode.className = 'search-hit';
-                    markNode.textContent = text.slice(found, found + pattern.length);
-                    fragment.appendChild(markNode);
-                    searchMarks.push(markNode);
-                    cursor = found + pattern.length;
-                    found = lower.indexOf(needle, cursor);
                 }
-                if (nodeHadMatch) {
-                    if (cursor < text.length) {
-                        fragment.appendChild(document.createTextNode(text.slice(cursor)));
-                    }
-                    node.parentNode.replaceChild(fragment, node);
-                }
+
+                parts.forEach(({ node, cuts }) => {
+                    if (!cuts.length) return;
+                    const { data } = node;
+                    const fragment = document.createDocumentFragment();
+                    let cursor = 0;
+                    cuts.forEach(({ from, to, hit }) => {
+                        if (from > cursor) fragment.append(data.slice(cursor, from));
+                        const markNode = document.createElement('mark');
+                        markNode.className = 'search-hit';
+                        markNode.textContent = data.slice(from, to);
+                        fragment.append(markNode);
+                        hit.push(markNode);
+                        cursor = to;
+                    });
+                    if (cursor < data.length) fragment.append(data.slice(cursor));
+                    node.replaceWith(fragment);
+                });
             });
         };
 
-        const gotoMatch = (index) => {
-            if (!searchMarks.length) return null;
-            const wrapped = (index + searchMarks.length) % searchMarks.length;
-            searchCurrent = wrapped;
-            searchMarks.forEach((markNode) => markNode.classList.remove('current'));
-            const markNode = searchMarks[wrapped];
-            markNode.classList.add('current');
-            // Reveal the hit even if it sits in a collapsed abstract or an
-            // unrevealed section
-            const details = markNode.closest('details');
-            if (details && !details.open) details.open = true;
+        // Shows a hit that sits in a closed fold, an unrevealed section or a
+        // step the trace viewer's focus mode hides. False if it can't be shown:
+        // an animation has moved on from its text since the search
+        const revealHit = ([markNode]) => {
+            if (!markNode.isConnected) return false;
+            openFolds(markNode);
             const section = markNode.closest('section');
             if (section && section.classList.contains('reveal-hidden')) section.classList.add('reveal-visible');
-            scrollToY(markNode.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2);
-            return `${wrapped + 1}/${searchMarks.length}`;
+            // Not checkVisibility(): a fold that is still sliding open says no
+            const isDrawn = () => markNode.getClientRects().length > 0;
+            if (!isDrawn() && showEveryStep && markNode.closest('.tv-log')) showEveryStep();
+            return isDrawn() && !isPushedOff(markNode);
+        };
+
+        const gotoMatch = (index, step = 1) => {
+            const total = searchHits.length;
+            const previous = searchHits[searchCurrent];
+            if (previous) previous.forEach((markNode) => markNode.classList.remove('current'));
+            for (let tries = 0; tries < total; tries += 1) {
+                const wrapped = (index + tries * step + total * 2) % total;
+                const hit = searchHits[wrapped];
+                if (!revealHit(hit)) continue;
+                searchCurrent = wrapped;
+                hit.forEach((markNode) => markNode.classList.add('current'));
+                // Scroll the box it's in (a long code line, the task prompt)
+                // to it, then glide the page there
+                const { scrollY } = window;
+                hit[0].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+                window.scrollTo({ top: scrollY, behavior: 'instant' });
+                scrollToY(hit[0].getBoundingClientRect().top + window.scrollY - window.innerHeight / 2);
+                return `${wrapped + 1}/${total}`;
+            }
+            return null;
         };
 
         const runSearch = (rawPattern) => {
@@ -945,23 +1139,20 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!pattern) return;
             lastPattern = pattern;
             performSearch(pattern);
-            if (!searchMarks.length) {
-                flashStatus(`E486: pattern not found: ${pattern}`, true);
-                return;
-            }
-            flashStatus(gotoMatch(0) || '');
+            const position = gotoMatch(0);
+            if (position) flashStatus(position);
+            else flashStatus(`E486: pattern not found: ${pattern}`, true);
         };
 
         const stepSearch = (direction) => {
-            if (!searchMarks.length) {
-                if (lastPattern) {
-                    runSearch('');
-                } else {
-                    flashStatus('E35: no previous search pattern', true);
-                }
-                return;
+            const position = searchHits.length ? gotoMatch(searchCurrent + direction, direction) : null;
+            if (position) {
+                flashStatus(position);
+            } else if (lastPattern) {
+                runSearch('');
+            } else {
+                flashStatus('E35: no previous search pattern', true);
             }
-            flashStatus(gotoMatch(searchCurrent + direction) || '');
         };
 
         // Flash the target panel when arriving via a URL hash (e.g. /index.html#papers)
@@ -1112,8 +1303,9 @@ document.addEventListener('DOMContentLoaded', () => {
             //     fetched from the API the widget uses, or for the editor's
             //     preview, read from its text box. The rendered text is the
             //     fallback (a reader's own pending comment isn't in that list).
-            //     TeX only ever goes in as textContent; MathJax (the posts'
-            //     bundle, loaded the first time a comment has math) draws it.
+            //     TeX only ever goes in as textContent; MathJax (self-hosted,
+            //     loaded the first time a comment has math) draws it. Posts'
+            //     own math is typeset at build time.
             const MATH = /\$\$([\s\S]+?)\$\$/g;
             const commentsApi = `${new URL(commentsMount.dataset.src).origin}/api/embed/comments`;
             const markdownById = new Map();
@@ -1197,8 +1389,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return spans;
             };
 
-            // Posts with math already load MathJax; elsewhere load the same
-            // config and bundle, and typeset only what's asked for
+            // Typesets only what's asked for, never the page around it
             let mathJaxReady = null;
             const loadMathJax = () => {
                 if (!mathJaxReady) {
@@ -1209,22 +1400,12 @@ document.addEventListener('DOMContentLoaded', () => {
                         script.addEventListener('error', reject);
                         document.head.append(script);
                     });
-                    const postMathJax = document.getElementById('MathJax-script');
-                    mathJaxReady = new Promise((resolve, reject) => {
-                        if (window.MathJax && window.MathJax.startup && window.MathJax.startup.promise) {
-                            resolve();
-                        } else if (postMathJax) {
-                            postMathJax.addEventListener('load', resolve);
-                            postMathJax.addEventListener('error', reject);
-                        } else {
-                            addScript('/assets/mathjax-config.js')
-                                .then(() => {
-                                    window.MathJax.startup = { typeset: false };
-                                    return addScript('/assets/mathjax/tex-svg.js');
-                                })
-                                .then(resolve, reject);
-                        }
-                    }).then(() => window.MathJax.startup.promise);
+                    mathJaxReady = addScript('/assets/mathjax-config.js')
+                        .then(() => {
+                            window.MathJax.startup = { typeset: false };
+                            return addScript('/assets/mathjax/tex-svg.js');
+                        })
+                        .then(() => window.MathJax.startup.promise);
                 }
                 return mathJaxReady;
             };
@@ -1570,11 +1751,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 playing = true;
                 last = performance.now();
                 frame = requestAnimationFrame(tick);
+                figure.classList.add('sp-playing');
                 setLabel();
             };
             const pause = () => {
                 playing = false;
                 cancelAnimationFrame(frame);
+                figure.classList.remove('sp-playing');
                 setLabel();
             };
 
@@ -1773,16 +1956,28 @@ document.addEventListener('DOMContentLoaded', () => {
                 traceLog.classList.toggle('is-focus', mode === 'focus');
                 modeButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.tvMode === mode)));
             };
-            modeButtons.forEach((button) => button.addEventListener('click', () => setMode(button.dataset.tvMode)));
+            showEveryStep = () => setMode('full');
+            // The mode picked holds for the tab's other trace pages and reloads
+            modeButtons.forEach((button) => button.addEventListener('click', () => {
+                setMode(button.dataset.tvMode);
+                try {
+                    sessionStorage.setItem('trace-mode', button.dataset.tvMode);
+                } catch (error) {
+                    // Storage blocked: it holds for this page only
+                }
+            }));
+            try {
+                if (sessionStorage.getItem('trace-mode') === 'focus') setMode('focus');
+            } catch (error) {
+                // Storage blocked: start with every step
+            }
 
             // `behavior: 'instant'` on arrival: a smooth scroll down a long page is slow
             const showEntry = (entry, behavior = 'auto') => {
                 if (!entry || !traceLog.contains(entry)) return false;
                 // A turn inside a folded run of status polls (shared leaderboard)
-                for (let fold = entry.parentElement.closest('details'); fold; fold = fold.parentElement.closest('details')) {
-                    fold.open = true;
-                }
-                if (entry.offsetParent === null) setMode('full');
+                openFolds(entry);
+                if (entry.offsetParent === null) showEveryStep();
                 entry.scrollIntoView({ block: 'start', behavior });
                 return true;
             };
@@ -1790,30 +1985,46 @@ document.addEventListener('DOMContentLoaded', () => {
             // A paged trace (shared leaderboard) lists each page's first turn,
             // so a turn on another page opens that page
             const jumpForm = traceBar.querySelector('.tv-jump');
-            const jumpInput = jumpForm && jumpForm.querySelector('input');
-            if (jumpForm && jumpInput) {
-                const pageStarts = (jumpForm.dataset.pageStarts || '').split(',').filter(Boolean).map(Number);
-                jumpForm.addEventListener('submit', (event) => {
-                    event.preventDefault();
-                    const turn = parseInt(jumpInput.value, 10);
-                    const id = `turn-${turn}`;
-                    const inRange = turn >= Number(jumpInput.min) && turn <= Number(jumpInput.max);
-                    if (showEntry(document.getElementById(id))) {
-                        history.replaceState(null, '', `#${id}`);
-                        jumpInput.setCustomValidity('');
-                    } else if (pageStarts.length > 0 && inRange) {
-                        const page = pageStarts.filter((start) => start <= turn).length;
-                        location.href = `${jumpForm.dataset.pageBase}${page > 1 ? `${page}/` : ''}#${id}`;
-                    } else {
-                        jumpInput.setCustomValidity(`Pick a turn from ${jumpInput.min} to ${jumpInput.max}`);
-                        jumpInput.reportValidity();
-                    }
-                });
-                jumpInput.addEventListener('input', () => jumpInput.setCustomValidity(''));
-            }
+            const jumpInput = jumpForm.querySelector('input');
+            const pageStarts = (jumpForm.dataset.pageStarts || '').split(',').filter(Boolean).map(Number);
+            const turnPage = (turn) => {
+                const inRange = turn >= Number(jumpInput.min) && turn <= Number(jumpInput.max);
+                if (!pageStarts.length || !inRange) return null;
+                const page = pageStarts.filter((start) => start <= turn).length;
+                const path = `${jumpForm.dataset.pageBase}${page > 1 ? `${page}/` : ''}`;
+                return path === location.pathname ? null : `${path}#turn-${turn}`;
+            };
+
+            // The jump box and :<number>. False if there is no such turn
+            jumpToTurn = (turn) => {
+                if (showEntry(document.getElementById(`turn-${turn}`))) {
+                    history.replaceState(null, '', `#turn-${turn}`);
+                    return true;
+                }
+                const page = turnPage(turn);
+                if (page) location.href = page;
+                return Boolean(page);
+            };
+            jumpForm.addEventListener('submit', (event) => {
+                event.preventDefault();
+                if (jumpToTurn(parseInt(jumpInput.value, 10))) {
+                    jumpInput.setCustomValidity('');
+                } else {
+                    jumpInput.setCustomValidity(`Pick a turn from ${jumpInput.min} to ${jumpInput.max}`);
+                    jumpInput.reportValidity();
+                }
+            });
+            jumpInput.addEventListener('input', () => jumpInput.setCustomValidity(''));
 
             const showHash = (behavior) => {
-                if (location.hash.length > 1) showEntry(document.getElementById(decodeURIComponent(location.hash.slice(1))), behavior);
+                if (location.hash.length < 2) return;
+                const id = decodeURIComponent(location.hash.slice(1));
+                if (showEntry(document.getElementById(id), behavior)) return;
+                // A link to a turn on another page of a paged trace. Replaces this
+                // entry, so Back doesn't land here and get sent on again
+                const turn = /^turn-(\d+)$/.exec(id);
+                const page = turn && turnPage(Number(turn[1]));
+                if (page) location.replace(page);
             };
             window.addEventListener('hashchange', () => showHash());
             showHash('instant');
@@ -1849,6 +2060,39 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             });
         });
+
+        // 16. Prefetch: once the page is idle, fetch the HTML h/l and the nav lead
+        // to; for any other page, when its link is pointed at or focused. CSS,
+        // script and fonts are cached by then, so the next page only has to paint.
+        // Trace pages are too big to fetch on a guess.
+        if (!(navigator.connection && navigator.connection.saveData)) {
+            const fetched = new Set([location.pathname]);
+            const prefetch = (path) => {
+                if (fetched.has(path)) return;
+                fetched.add(path);
+                const link = document.createElement('link');
+                link.rel = 'prefetch';
+                link.href = path;
+                document.head.append(link);
+            };
+
+            // Pages outside that order (the 404, the drafts editor's preview) skip this
+            if (currentPageIndex() !== -1) {
+                const idle = window.requestIdleCallback || ((run) => setTimeout(run, 1000));
+                const prefetchNav = () => idle(() => PAGE_ORDER.forEach(prefetch));
+                if (document.readyState === 'complete') prefetchNav();
+                else window.addEventListener('load', prefetchNav);
+            }
+
+            ['pointerover', 'focusin'].forEach((eventName) => {
+                document.addEventListener(eventName, (e) => {
+                    const link = e.target.closest('a[href]');
+                    if (!link || link.origin !== location.origin || link.target === '_blank') return;
+                    if (/^\/(assets|traces)\//.test(link.pathname)) return;
+                    prefetch(link.pathname);
+                }, { passive: true });
+            });
+        }
     } catch (error) {
         console.error('Error initializing site scripts:', error);
     }
