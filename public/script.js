@@ -2064,16 +2064,15 @@ document.addEventListener('DOMContentLoaded', () => {
         // 16. Prefetch: once the page is idle, fetch the HTML h/l and the nav lead
         // to; for any other page, when its link is pointed at or focused. CSS,
         // script and fonts are cached by then, so the next page only has to paint.
-        // Trace pages are too big to fetch on a guess.
+        // Trace pages are too big to fetch on a guess. A plain fetch, not a prefetch
+        // link: Cloudflare answers the browser's own prefetches with a 503, and what
+        // a fetch leaves in the browser's cache serves the next page just as well.
         if (!(navigator.connection && navigator.connection.saveData)) {
             const fetched = new Set([location.pathname]);
             const prefetch = (path) => {
                 if (fetched.has(path)) return;
                 fetched.add(path);
-                const link = document.createElement('link');
-                link.rel = 'prefetch';
-                link.href = path;
-                document.head.append(link);
+                fetch(path, { priority: 'low' }).then((page) => page.text()).catch(() => {});
             };
 
             // Pages outside that order (the 404, the drafts editor's preview) skip this
@@ -2088,7 +2087,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 document.addEventListener(eventName, (e) => {
                     const link = e.target.closest('a[href]');
                     if (!link || link.origin !== location.origin || link.target === '_blank') return;
-                    if (/^\/(assets|traces)\//.test(link.pathname)) return;
+                    if (/^\/(assets|traces|cdn-cgi)\//.test(link.pathname)) return;
                     prefetch(link.pathname);
                 }, { passive: true });
             });
